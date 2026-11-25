@@ -135,6 +135,9 @@ jobs:
       - name: Verify DT_NEEDED and ABI floors
         if: ${{ matrix.native && runner.os == 'Linux' }}
         run: scripts/check-linux-abi.sh build/Release/twilio_video_sdk_node.node
+      - name: Verify link hardening
+        if: ${{ matrix.native }}
+        run: scripts/check-addon-hardening.sh build/Release/twilio_video_sdk_node.node
       - name: ${{ matrix.name }}
         run: ${{ matrix.run }}
       # Pinned so a new 26.x cannot turn main red.

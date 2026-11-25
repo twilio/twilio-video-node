@@ -6,6 +6,9 @@ development only. See the [README](README.md#requirements) for details.
 ## Bug Fixes
 
 - Updated the bundled Twilio Video SDK for C++ to 7.2.4, which includes a WebRTC security fix.
+- Native log output now redacts access tokens and TURN credentials.
+- The native addon is now linked with full RELRO on Linux and chained fixups on macOS, so its
+  symbol bindings are read-only once it loads.
 
 # 1.0.0-rc.4 (November 18, 2026)
 
