@@ -15,6 +15,7 @@
 #include "media/openh264_factories.h"
 #include "media/openh264_decoder.h"
 #include "media/openh264_encoder.h"
+#include "common/log_redaction.h"
 #include <cstring>
 #include <vector>
 #include <libyuv/planar_functions.h>
@@ -68,6 +69,17 @@ void SetLogLevel(const Napi::CallbackInfo& info) {
     }
 
     twilio::setLogLevel(level);
+}
+
+// For tests: writes `message` through the SDK's logger at info level.
+void LogLine(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    if (info.Length() < 1 || !info[0].IsString()) {
+        Napi::TypeError::New(env, "Expected message string").ThrowAsJavaScriptException();
+        return;
+    }
+    twilio::logLine(twilio::LogModule::kCore, twilio::LogLevel::kInfo, __FILE__, __func__, __LINE__,
+                    info[0].As<Napi::String>().Utf8Value());
 }
 
 Napi::Value LoadOpenH264Binding(const Napi::CallbackInfo& info) {
@@ -222,7 +234,9 @@ Napi::Value EncodeH264Frame(const Napi::CallbackInfo& info) {
 }
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
+    InstallLogRedaction();
     exports.Set("setLogLevel", Napi::Function::New(env, SetLogLevel));
+    exports.Set("logLine", Napi::Function::New(env, LogLine));
     exports.Set("loadOpenH264", Napi::Function::New(env, LoadOpenH264Binding));
     exports.Set("videoCodecFormats", Napi::Function::New(env, VideoCodecFormats));
     exports.Set("encodeH264Frame", Napi::Function::New(env, EncodeH264Frame));

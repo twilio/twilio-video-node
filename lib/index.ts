@@ -686,7 +686,9 @@ export function getVersion(): string {
 
 /**
  * Set the verbosity of the native SDK's logging. Process-global and effective
- * immediately for all current and future Rooms.
+ * immediately for all current and future Rooms. Access tokens and TURN
+ * credentials are replaced with `<redacted>`. Verbose levels include network
+ * details such as IP addresses.
  *
  * @param level - A {@link LogLevel} name or its equivalent native numeric level.
  */

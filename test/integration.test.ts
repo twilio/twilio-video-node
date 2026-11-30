@@ -2434,3 +2434,108 @@ describe('Process exit', () => {
     expect(out.split('\n').sort()).toEqual(['after=false', expect.stringMatching(/^before=/)]);
   }, 90_000);
 });
+
+describe('Native logging at level all', () => {
+  /** How many times `needle` occurs in `haystack`. */
+  function count(haystack: string, needle: string): number {
+    return haystack.split(needle).length - 1;
+  }
+
+  // In a child process because the native SDK writes its log to stdout, where
+  // only a parent can capture it. Failures report counts, never the captured
+  // text.
+  it('never prints the access token, TURN credentials or data-track payloads', async () => {
+    const roomName = uniqueRoom();
+    const tokenA = await generateToken('alice', roomName);
+    const tokenB = await generateToken('bob', roomName);
+    const marker = `payload-${crypto.randomUUID()}`;
+    const script = `
+      const sdk = require('./dist/index.cjs');
+      sdk.setLogLevel('all');
+      const guard = setTimeout(() => {
+        console.error('timed out');
+        process.exit(2);
+      }, 40000);
+      (async () => {
+        const a = await sdk.connect(process.env.TOKEN_A, { name: process.env.ROOM });
+        const b = await sdk.connect(process.env.TOKEN_B, { name: process.env.ROOM });
+        const alice = b.participants.size > 0
+          ? [...b.participants.values()][0]
+          : await new Promise(resolve => b.once('participantConnected', resolve));
+        const subscribed = new Promise((resolve, reject) => {
+          alice.once('trackSubscribed', resolve);
+          alice.once('trackSubscriptionFailed', reject);
+        });
+        const track = sdk.createLocalDataTrack('chat');
+        a.localParticipant.publishTrack(track);
+        const remote = await subscribed;
+        const received = new Promise(resolve => {
+          let n = 0;
+          remote.on('message', () => { if (++n === 2) resolve(); });
+        });
+        track.send(process.env.MARKER);
+        track.send(Buffer.from(process.env.MARKER, 'utf8'));
+        await received;
+        console.error('received');
+        a.dispose();
+        b.dispose();
+        clearTimeout(guard);
+      })().catch(err => {
+        console.error(err && err.name, err && err.code);
+        process.exit(3);
+      });
+    `;
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const child = spawn(process.execPath, ['-e', script], {
+      cwd: root,
+      env: {
+        ...process.env,
+        TOKEN_A: tokenA,
+        TOKEN_B: tokenB,
+        ROOM: roomName,
+        MARKER: marker,
+      },
+    });
+    const chunks: Buffer[] = [];
+    let stderr = '';
+    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
+    child.stderr.on('data', chunk => (stderr += chunk));
+    const code = await new Promise<number | null>(resolve => {
+      const timer = setTimeout(() => child.kill(), 60_000);
+      // 'close', not 'exit': it fires only after stdout has been read in full.
+      child.on('close', exitCode => {
+        clearTimeout(timer);
+        resolve(exitCode);
+      });
+    });
+    const out = Buffer.concat(chunks).toString('utf8') + stderr;
+
+    expect(code, `child exited with ${code}; stderr ${stderr.length} bytes`).toBe(0);
+    expect(stderr.includes('received'), 'child received both messages').toBe(true);
+    // The output is the native log, not an empty capture.
+    expect(out.includes(roomName), 'room name in the log').toBe(true);
+    for (const [name, secret] of Object.entries({
+      'token A': tokenA,
+      'token B': tokenB,
+      'token A signature': tokenA.split('.')[2],
+      'token B signature': tokenB.split('.')[2],
+      payload: marker,
+      'payload as hex': Buffer.from(marker).toString('hex'),
+      'payload as base64': Buffer.from(marker).toString('base64'),
+    })) {
+      expect(count(out, secret), `${name} occurrences in the log`).toBe(0);
+    }
+    // The test can't know the TURN credentials, so it checks every value under
+    // the key, plain or escaped.
+    const credentials = [...out.matchAll(/\\?"credential\\?"\s*:\s*\\?"([^"\\]*)/g)].map(m => m[1]);
+    expect(credentials.length, 'TURN credentials logged').toBeGreaterThan(0);
+    // A key the pattern above can't parse would otherwise go unchecked.
+    expect(credentials.length, 'credential keys the pattern parsed').toBe(
+      count(out, 'credential"') + count(out, 'credential\\"'),
+    );
+    expect(
+      credentials.filter(value => value !== '<redacted>').length,
+      'TURN credentials not redacted',
+    ).toBe(0);
+  }, 90_000);
+});
