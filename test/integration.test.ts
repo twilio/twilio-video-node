@@ -16,6 +16,8 @@ import type {
   AudioFrame,
   RemoteTrack,
   LocalTrack,
+  LocalTrackPublication,
+  LocalParticipant,
   RemoteTrackPublication,
   StatsReport,
   VideoContentPreferences,
@@ -30,6 +32,7 @@ import {
   RemoteVideoTrackPublication,
   TwilioError,
   MediaNoSupportedCodecError,
+  MediaClientRemoteDescFailedError,
 } from '../lib/index.js';
 import type { EventEmitter } from 'node:events';
 
@@ -460,8 +463,17 @@ describe('Codec-restricted Group Rooms, without enableH264()', () => {
       expect(error).toBeInstanceOf(MediaNoSupportedCodecError);
       expect(error.code).toBe(53404);
       expect(track).toBe(cam);
+      const republished = nextPublicationOutcome(local);
       expect(() => local.publishTrack(createLocalVideoTrack('cam'))).not.toThrow();
+      const republishResult = await republished;
+      expect(republishResult).toMatchObject({ trackName: 'cam' });
+      expect('failed' in republishResult && republishResult.failed).toBeInstanceOf(
+        MediaNoSupportedCodecError,
+      );
       expect((await subscribed).kind).toBe('audio');
+      const chat = nextPublicationOutcome(local);
+      local.publishTrack(createLocalDataTrack('chat'));
+      expect(await chat).toEqual({ published: 'chat' });
       // Let a late video publication show up before asserting its absence.
       await sleep(TIMEOUT.negotiate);
 
@@ -469,11 +481,83 @@ describe('Codec-restricted Group Rooms, without enableH264()', () => {
         (p: RemoteParticipant) => p.identity === 'alice',
       );
       expect(connA.room.localParticipant.videoTracks.size).toBe(0);
-      expect([...remoteAlice!.tracks.values()].map(p => p.kind)).toEqual(['audio']);
+      expect([...remoteAlice!.tracks.values()].map(p => p.kind).toSorted()).toEqual([
+        'audio',
+        'data',
+      ]);
       expect(connA.room.state).toBe('connected');
     } finally {
       await Promise.all([connA?.cleanup(), connB.cleanup()]);
     }
+  });
+
+  /** The next `trackPublished` or `trackPublicationFailed` on `local`. */
+  function nextPublicationOutcome(
+    local: LocalParticipant,
+  ): Promise<{ published: string } | { failed: TwilioError; trackName?: string }> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        local.off('trackPublished', onPublished);
+        local.off('trackPublicationFailed', onFailed);
+        reject(new Error(`Timeout waiting for a publication outcome\n${describeLiveRooms()}`));
+      }, TIMEOUT.subscribe);
+      const onPublished = (pub: LocalTrackPublication) => {
+        clearTimeout(timer);
+        local.off('trackPublicationFailed', onFailed);
+        resolve({ published: pub.trackName });
+      };
+      const onFailed = (error: TwilioError, track?: LocalTrack) => {
+        clearTimeout(timer);
+        local.off('trackPublished', onPublished);
+        resolve({ failed: error, trackName: track?.name });
+      };
+      local.once('trackPublished', onPublished);
+      local.once('trackPublicationFailed', onFailed);
+    });
+  }
+
+  it('disconnects with MediaClientRemoteDescFailedError when video passed to connect() without audio is rejected', async () => {
+    const room = await createGroupRoom({ videoCodecs: ['H264'] });
+    onTestFinished(room.complete);
+    const conn = await connectToRoom('alice', room.name, {
+      videoTracks: [createLocalVideoTrack('rejected-video')],
+    });
+    onTestFinished(conn.cleanup);
+    // Attached right after connect() resolves, which is all the docs promise.
+    const disconnected = new Promise<TwilioError | undefined>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error(`Timeout waiting for 'disconnected'\n${describeLiveRooms()}`)),
+        TIMEOUT.subscribe,
+      );
+      conn.room.once('disconnected', (_room, error) => {
+        clearTimeout(timer);
+        resolve(error);
+      });
+    });
+
+    const error = await disconnected;
+
+    expect(error).toBeInstanceOf(MediaClientRemoteDescFailedError);
+    expect(error?.code).toBe(53402);
+    expect(conn.room.state).toBe('disconnected');
+  });
+
+  it('publishes a data track after video published once connected was rejected', async () => {
+    const room = await createGroupRoom({ videoCodecs: ['H264'] });
+    onTestFinished(room.complete);
+    const conn = await connectToRoom('alice', room.name);
+    onTestFinished(conn.cleanup);
+    const local = conn.room.localParticipant;
+    const rejected = nextPublicationOutcome(local);
+    local.publishTrack(createLocalVideoTrack('rejected-video'));
+    const result = await rejected;
+    expect(result).toMatchObject({ trackName: 'rejected-video' });
+    expect('failed' in result && result.failed).toBeInstanceOf(MediaNoSupportedCodecError);
+
+    const outcome = nextPublicationOutcome(local);
+    expect(local.publishTrack(createLocalDataTrack('chat'))).toBe(true);
+
+    expect(await outcome).toEqual({ published: 'chat' });
   });
 });
 

@@ -10,7 +10,7 @@ import type {
   Participant,
   Track,
 } from './types.js';
-import { TwilioError, liftTwilioError } from './errors.js';
+import { TwilioError, MediaNoSupportedCodecError, liftTwilioError } from './errors.js';
 import { TypedEventEmitter } from './typed_emitter.js';
 import {
   LocalVideoTrackPublication,
@@ -91,21 +91,32 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
   private _publishedTracks = new Map<string, LocalTrack>();
   private _dataTracks: RoomDataTracks;
   private _unpublishFn = (track: LocalTrack): boolean => this.unpublishTrack(track);
+  // Without audio, the first video track passed to connect() is the first media
+  // section of the join. If the Room rejects its codec, rtc-cpp can't apply the
+  // Room's answer and reports no error, so the Room disconnects with one.
+  // TODO(VBLOCKS-7766, lrivas): remove once rtc-cpp can apply that answer.
+  private _firstVideoWithoutAudio: LocalTrack | null = null;
+  private _onNoMediaConnection: () => void;
 
   /** @internal */
   constructor(
     nativeParticipant: NativeLocalParticipant,
     seededTracks: ReadonlyArray<LocalTrack> = [],
     dataTracks: RoomDataTracks = { published: new Map(), released: false },
+    onNoMediaConnection: () => void = () => {},
   ) {
     super();
     this._native = nativeParticipant;
     this._dataTracks = dataTracks;
+    this._onNoMediaConnection = onNoMediaConnection;
     // Seed before setEventCallback wires up so a synchronously-delivered
     // native event resolves against a fully-populated publication map.
     for (const track of seededTracks) {
       this._assertUniqueName(track);
       this._publishedTracks.set(track.name, track);
+    }
+    if (!seededTracks.some(track => track.kind === 'audio')) {
+      this._firstVideoWithoutAudio = seededTracks.find(track => track.kind === 'video') ?? null;
     }
 
     this._native.setEventCallback((event: string, data?: unknown) => {
@@ -119,6 +130,11 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
         // the instance that failed.
         const failedTrack = trackName ? this._publishedTracks.get(trackName) : undefined;
         if (trackName) this._publishedTracks.delete(trackName);
+        const error = liftTwilioError(data);
+        const firstVideo =
+          failedTrack !== undefined && failedTrack === this._firstVideoWithoutAudio;
+        if (firstVideo) this._firstVideoWithoutAudio = null;
+        const noMediaConnection = firstVideo && error instanceof MediaNoSupportedCodecError;
         // A track that never got published has no Room to report its sends.
         if (failedTrack?.kind === 'data') {
           markUnpublished(this._dataTracks, failedTrack);
@@ -126,9 +142,15 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
             'Data track publication failed before the send completed',
           );
         }
-        this.emit(event, liftTwilioError(data), failedTrack);
+        // Before emitting, so a throwing listener can't skip it. The native
+        // `disconnected` event still arrives after this one.
+        if (noMediaConnection) this._onNoMediaConnection();
+        this.emit(event, error, failedTrack);
       } else if (event === 'trackPublished') {
-        const pub = this._resolvePublishedTrack(data as RawTrackPublication | undefined);
+        const raw = data as RawTrackPublication | undefined;
+        if (raw?.trackName === this._firstVideoWithoutAudio?.name)
+          this._firstVideoWithoutAudio = null;
+        const pub = this._resolvePublishedTrack(raw);
         if (pub) this.emit(event, pub);
       } else {
         this.emit(event, data);
