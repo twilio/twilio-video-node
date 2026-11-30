@@ -36,6 +36,14 @@ import {
   twilioErrorFromCode,
   liftTwilioError,
 } from '../lib/errors.js';
+import * as errors from '../lib/errors.js';
+
+/** Every exported `TwilioError` subclass, generated or hand-written. */
+const EXPORTED_SUBCLASSES = Object.entries(errors).flatMap(([name, value]) =>
+  typeof value === 'function' && value.prototype instanceof TwilioError
+    ? [[name, value as new () => TwilioError] as const]
+    : [],
+);
 
 /** Every Twilio-coded subclass, paired with the code it pins. */
 const CODED = [
@@ -111,6 +119,35 @@ describe('TwilioError base', () => {
   });
 });
 
+describe('every exported error class', () => {
+  it('finds both generated and hand-written subclasses', () => {
+    const found = EXPORTED_SUBCLASSES.map(([, Cls]) => Cls);
+    expect(found).toContain(RoomNotFoundError);
+    expect(found).toContain(NativeBindingLoadError);
+    expect(found).toContain(H264LibraryLoadError);
+  });
+
+  it.each(EXPORTED_SUBCLASSES)('%s exposes a static code', (_name, Cls) => {
+    // A hand-written subclass must declare `static code` itself to satisfy
+    // TwilioErrorClass; TwilioError has none to inherit.
+    const { code } = Cls as unknown as { code: unknown };
+    expect(typeof code).toBe('number');
+    expect(new Cls().code).toBe(code);
+  });
+
+  const twilioCoded = EXPORTED_SUBCLASSES.filter(([, Cls]) => new Cls().code !== SDK_LOCAL_CODE);
+
+  it('finds the Twilio-coded subclasses', () => {
+    expect(twilioCoded.map(([, Cls]) => Cls)).toContain(RoomNotFoundError);
+  });
+
+  it.each(twilioCoded)('%s is what twilioErrorFromCode builds for its code', (_name, Cls) => {
+    // twilioErrorFromCode looks codes up in a hand-written list in
+    // lib/errors.ts; a class left off it comes back as a plain TwilioError.
+    expect(twilioErrorFromCode(new Cls().code)).toBeInstanceOf(Cls);
+  });
+});
+
 describe('SDK-local errors', () => {
   it.each([
     ['UnsupportedPlatformError', UnsupportedPlatformError],
@@ -144,20 +181,6 @@ describe('SDK-local errors', () => {
     const err = new H264LibraryLoadError();
     expect(err.message).toBe('Failed to load the OpenH264 library');
     expect('cause' in err).toBe(false);
-  });
-
-  it.each([
-    ['UnsupportedPlatformError', UnsupportedPlatformError],
-    ['RoomConnectTimeoutError', RoomConnectTimeoutError],
-    ['DataTrackSendError', DataTrackSendError],
-    ['NativeBindingLoadError', NativeBindingLoadError],
-    ['H264LibraryLoadError', H264LibraryLoadError],
-  ] as const)('%s exposes a static code, like every other exported error', (_name, Cls) => {
-    // NativeBindingLoadError is hand-written rather than generated, and used to
-    // be the one exported error with no static `code`, so it silently failed
-    // the TwilioErrorClass contract callers can otherwise rely on.
-    expect(Cls.code).toBe(SDK_LOCAL_CODE);
-    expect(new Cls().code).toBe(Cls.code);
   });
 
   it('are not reachable via twilioErrorFromCode, since code 0 is not a Twilio code', () => {
