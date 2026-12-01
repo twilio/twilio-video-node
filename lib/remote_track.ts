@@ -1,5 +1,5 @@
 import { TypedEventEmitter } from './typed_emitter.js';
-import { FrameStream, resolveOptions } from './frame_stream.js';
+import { DROP_COALESCE_MS, FrameStream, resolveOptions } from './frame_stream.js';
 import type {
   AudioFrame,
   DeliveryStats,
@@ -216,6 +216,9 @@ export class RemoteAudioTrack extends RemoteMediaTrack<NativeRemoteAudioTrack, A
 export type RemoteDataTrackEvents = {
   /**
    * A message from the publisher. `string` for text, `Buffer` for binary.
+   * Messages wait in a queue of up to 1024 while the event loop is busy. When
+   * it is full the oldest is dropped, and a
+   * `TWILIO_VIDEO_DATA_TRACK_MESSAGES_DROPPED` process warning reports how many.
    *
    * @param data - The message.
    * @param track - The track it arrived on, so one listener can serve several.
@@ -232,6 +235,8 @@ export class RemoteDataTrack extends TypedEventEmitter<RemoteDataTrackEvents> {
   /** Discriminant for narrowing a {@link RemoteTrack} union. */
   readonly kind = 'data' as const;
   private attached = false;
+  private pendingDrops = 0;
+  private dropTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** @internal Wraps a native track handle; applications never construct these. */
   constructor(native: NativeRemoteDataTrack) {
@@ -284,7 +289,27 @@ export class RemoteDataTrack extends TypedEventEmitter<RemoteDataTrackEvents> {
   private ensureMessageSink(event: string): void {
     if (event !== 'message' || this.attached) return;
     this.attached = true;
-    this._native.onMessage((data: string | Buffer) => this.emit('message', data, this));
+    this._native.onMessage((data: string | Buffer, dropped: number) => {
+      if (dropped > 0) this.countDrops(dropped);
+      this.emit('message', data, this);
+    });
+  }
+
+  private countDrops(count: number): void {
+    this.pendingDrops += count;
+    if (this.dropTimer) return;
+    this.dropTimer = setTimeout(() => {
+      this.dropTimer = null;
+      const dropped = this.pendingDrops;
+      this.pendingDrops = 0;
+      process.emitWarning(
+        `Dropped ${dropped} incoming messages on RemoteDataTrack ${this.sid}: ` +
+          'more than 1024 were waiting for the JavaScript event loop.',
+        { type: 'TwilioVideoWarning', code: 'TWILIO_VIDEO_DATA_TRACK_MESSAGES_DROPPED' },
+      );
+    }, DROP_COALESCE_MS);
+    // Never hold the event loop open just to report a drop.
+    this.dropTimer.unref?.();
   }
 
   /**

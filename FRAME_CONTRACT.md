@@ -210,3 +210,9 @@ once with `ok: false`. A pending send resolves with `ok: false` when the track's
 last Room emits `disconnected` or is disposed, or when its publication fails
 (`trackPublicationFailed`). A send made before `unpublishTrack()` is still
 reported by the engine.
+
+Incoming messages wait in a queue of up to 1024 per `RemoteDataTrack` until the
+JavaScript event loop can deliver them. When the queue is full, the oldest
+message is dropped, even on a reliable track. Drops are reported with a process
+warning, code `TWILIO_VIDEO_DATA_TRACK_MESSAGES_DROPPED`, at most once every
+500 ms per track, giving the number dropped.

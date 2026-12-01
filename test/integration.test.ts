@@ -950,6 +950,69 @@ describe('Data track send/receive', () => {
   });
 });
 
+describe('Data track receive queue', () => {
+  it('keeps only the newest 1024 messages while the event loop is blocked', async () => {
+    const total = 1100;
+    const roomName = uniqueRoom();
+    const dataTrack = createLocalDataTrack('flood');
+    const { connA, connB, remoteA } = await connectPair(roomName);
+
+    const trackPromise = waitForEvent<RemoteDataTrack>(
+      remoteA,
+      'trackSubscribed',
+      TIMEOUT.subscribe,
+    );
+    connA.room.localParticipant.publishTrack(dataTrack);
+    const remoteDataTrack = await trackPromise;
+    await sleep(TIMEOUT.negotiate);
+
+    const droppedReported: number[] = [];
+    const onWarning = (warning: Error & { code?: string }) => {
+      if (warning.code !== 'TWILIO_VIDEO_DATA_TRACK_MESSAGES_DROPPED') return;
+      droppedReported.push(Number(/\b(\d+)\b/.exec(warning.message)?.[1]));
+    };
+    process.on('warning', onWarning);
+
+    const received: string[] = [];
+    let onLast: () => void = () => {};
+    const lastReceived = new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error(`Last message never arrived; received ${received.length}`)),
+        TIMEOUT.mediaFlow,
+      );
+      onLast = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+    });
+    remoteDataTrack.on('message', (data: string | Buffer) => {
+      received.push(String(data));
+      if (data === String(total - 1)) onLast();
+    });
+
+    try {
+      for (let i = 0; i < total; i++) void dataTrack.send(String(i));
+      // Nothing is delivered to JS until this returns, so every message that
+      // arrives meanwhile waits in the native receive queue.
+      const until = Date.now() + 5000;
+      while (Date.now() < until) {
+        // Block the event loop.
+      }
+      await lastReceived;
+      // Drops are reported after a 500 ms coalescing window.
+      await sleep(1000);
+
+      const expected = Array.from({ length: 1024 }, (_, i) => String(total - 1024 + i));
+      expect(received).toEqual(expected);
+      expect(droppedReported).toEqual([total - 1024]);
+    } finally {
+      process.off('warning', onWarning);
+      remoteDataTrack.removeAllListeners('message');
+      await Promise.all([connA.cleanup(), connB.cleanup()]);
+    }
+  });
+});
+
 describe('participantDisconnected', () => {
   it('Alice receives participantDisconnected when Bob leaves', async () => {
     const roomName = uniqueRoom();

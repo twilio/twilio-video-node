@@ -50,11 +50,14 @@ private:
     Napi::Value IsOrdered(const Napi::CallbackInfo& info);
     Napi::Value OnMessage(const Napi::CallbackInfo& info);
     Napi::Value RemoveMessageCallback(const Napi::CallbackInfo& info);
+    uint64_t takeDroppedCount();
 
     std::shared_ptr<twilio::media::RemoteDataTrack> track_;
     std::shared_ptr<RemoteDataTrackObserverImpl> observer_;
     Napi::FunctionReference messageCallback_;
     std::unique_ptr<AsyncContext> asyncContext_;
+    // Drops already passed to JS. Read and written on the JS thread only.
+    uint64_t reportedDropped_ = 0;
     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
 };
 

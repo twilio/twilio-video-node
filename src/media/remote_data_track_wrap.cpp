@@ -20,6 +20,11 @@ Napi::Value SubscribedOptionOrNull(Napi::Env env, uint16_t value) {
     return Napi::Number::New(env, value);
 }
 
+// A remote peer sets the message rate and a message can be 64 KB, so a stalled
+// event loop must not buffer them without limit. The queue drops the oldest
+// message. The drop warning in lib/remote_track.ts names this bound.
+constexpr size_t kMaxQueuedMessages = 1024;
+
 }
 
 class RemoteDataTrackObserverImpl : public twilio::media::RemoteDataTrackObserver {
@@ -178,7 +183,7 @@ Napi::Object RemoteDataTrackWrap::NewInstance(Napi::Env env, std::shared_ptr<twi
     Napi::Object obj = constructor_.New({});
     RemoteDataTrackWrap* wrap = Napi::ObjectWrap<RemoteDataTrackWrap>::Unwrap(obj);
     wrap->track_ = track;
-    wrap->asyncContext_ = std::make_unique<AsyncContext>(env, 0);
+    wrap->asyncContext_ = std::make_unique<AsyncContext>(env, kMaxQueuedMessages);
 
     std::shared_ptr<RemoteDataTrackObserverImpl> observer;
     {
@@ -233,18 +238,31 @@ RemoteDataTrackWrap::~RemoteDataTrackWrap() {
     }
 }
 
+uint64_t RemoteDataTrackWrap::takeDroppedCount() {
+    uint64_t total = asyncContext_->droppedCount();
+    uint64_t dropped = total - reportedDropped_;
+    reportedDropped_ = total;
+    return dropped;
+}
+
+// Drops are taken even with no callback set, so a listener added later is not
+// told about messages that arrived before it.
 void RemoteDataTrackWrap::onMessage(const std::string& message) {
+    uint64_t dropped = takeDroppedCount();
     if (messageCallback_.IsEmpty()) return;
-    Napi::HandleScope scope(messageCallback_.Env());
-    messageCallback_.Call({Napi::String::New(messageCallback_.Env(), message)});
+    Napi::Env env = messageCallback_.Env();
+    Napi::HandleScope scope(env);
+    messageCallback_.Call({Napi::String::New(env, message),
+                           Napi::Number::New(env, static_cast<double>(dropped))});
 }
 
 void RemoteDataTrackWrap::onBufferMessage(const uint8_t* data, size_t length) {
+    uint64_t dropped = takeDroppedCount();
     if (messageCallback_.IsEmpty()) return;
     Napi::Env env = messageCallback_.Env();
     Napi::HandleScope scope(env);
     auto buffer = Napi::Buffer<uint8_t>::Copy(env, data, length);
-    messageCallback_.Call({buffer});
+    messageCallback_.Call({buffer, Napi::Number::New(env, static_cast<double>(dropped))});
 }
 
 Napi::Value RemoteDataTrackWrap::GetKind(const Napi::CallbackInfo& info) {

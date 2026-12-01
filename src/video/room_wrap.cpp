@@ -498,6 +498,8 @@ Napi::Value RoomWrap::Connect(const Napi::CallbackInfo& info) {
     RoomWrap* roomWrap = Napi::ObjectWrap<RoomWrap>::Unwrap(obj);
 
     roomWrap->observer_ = std::make_shared<RoomObserverWrap>(env, roomWrap);
+    // Unbounded: it carries only getStats() results, one per call the
+    // application has outstanding.
     roomWrap->asyncContext_ = std::make_shared<AsyncContext>(env, 0);
 
     std::string token = info[0].As<Napi::String>().Utf8Value();
