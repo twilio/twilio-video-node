@@ -1,0 +1,86 @@
+name: Soak
+
+on:
+  schedule:
+    # Nightly, Sunday to Friday.
+    - cron: '0 7 * * 0-5'
+    # Weekly, Saturday. The profile below keys on this exact string.
+    - cron: '0 7 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a running soak; a queued run waits for it.
+concurrency:
+  group: soak
+  cancel-in-progress: false
+
+env:
+  ARTIFACTORY_URL: ${{ vars.ARTIFACTORY_URL }}
+
+jobs:
+  soak:
+    # Runs only when the repository variable SOAK_ENABLED is 'true'.
+    if: ${{ vars.SOAK_ENABLED == 'true' }}
+    runs-on: ubuntu-x64
+    # GitHub-hosted jobs stop at 6 hours, so the weekly run is 5 hours.
+    timeout-minutes: ${{ github.event.schedule == '0 7 * * 6' && 345 || 165 }}
+    environment: e2e
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROFILE: ${{ github.event.schedule == '0 7 * * 6' && 'weekly' || 'nightly' }}
+      SOAK_ARGS: ${{ github.event.schedule == '0 7 * * 6' && '--minutes 300 --plateau-hours 2.5' || '--minutes 120' }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      # Ahead of the OIDC step so the npm cache is restored before .npmrc points
+      # at Artifactory. Keep node-version in step with ci.yml.
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: '24.14'
+          cache: npm
+      - name: Artifactory OIDC Auth
+        uses: ./.github/actions/artifactory-oidc
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Artifactory token for rtc-cpp
+        id: rtc-cpp-token
+        uses: ./.github/actions/artifactory-token-vendor
+        with:
+          vendor-url: ${{ vars.RTC_CPP_TOKEN_VENDOR_URL }}
+          audience: ${{ vars.RTC_CPP_TOKEN_VENDOR_AUDIENCE }}
+      - name: Fetch rtc-cpp
+        env:
+          RTC_CPP_ARTIFACTORY_TOKEN: ${{ steps.rtc-cpp-token.outputs.token }}
+        run: npm run fetch-deps
+      - name: Install X11 development libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libx11-dev libxext-dev libxdamage-dev libxfixes-dev \
+            libxcomposite-dev libxrandr-dev libxtst-dev
+      - name: Build native addon
+        run: npm run build
+      - name: Build the bundle
+        run: npm run build:ts
+      - name: Soak
+        env:
+          VENDOR_URL: ${{ vars.VENDOR_URL_PROD }}
+        run: |
+          if [ -z "$VENDOR_URL" ]; then
+            echo "::error::vars.VENDOR_URL_PROD is not set for the e2e environment."
+            exit 1
+          fi
+          # Vendor tokens last 1 hour, so each room is left before its token expires.
+          # SOAK_ARGS is split into separate arguments on purpose.
+          # shellcheck disable=SC2086
+          node test/soak.mjs $SOAK_ARGS --rotate-hours 0.9 \
+            --out "$RUNNER_TEMP/soak/soak-$PROFILE.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ always() }}
+        with:
+          name: soak-${{ env.PROFILE }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/soak/
+          if-no-files-found: warn

@@ -288,7 +288,6 @@ export interface AudioTrackOptions {
 /** Internal — auto-detected by the SDK, not user-facing. */
 export interface PlatformInfo {
   sdkVersion: string;
-  platformName: string;
   platformVersion: string;
   deviceArchitecture: string;
 }
@@ -806,6 +805,8 @@ export interface EnableH264Options {
 /** @internal */
 export interface NativeAddon {
   setLogLevel(level: LogLevel | number): void;
+  /** Writes `message` through the native SDK's logger at info level. For tests. */
+  logLine(message: string): void;
   connect(token: string, options: Record<string, unknown>): NativeRoom;
   MediaFactory: new () => NativeMediaFactory;
   /**

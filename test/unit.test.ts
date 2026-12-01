@@ -827,6 +827,45 @@ describe('connect() connectionTimeout validation', () => {
   });
 });
 
+describe('connect() platform identity', () => {
+  it('leaves platformName out of what it passes to the native layer', async () => {
+    const native = fakeConnectingRoom();
+    const nativeConnect = vi.spyOn(addon, 'connect').mockReturnValue(native);
+    const pending = connect('not-a-real-token');
+    const passed = nativeConnect.mock.calls[0][1] as { platformInfo: object };
+    expect(Object.keys(passed.platformInfo).sort()).toEqual([
+      'deviceArchitecture',
+      'platformVersion',
+      'sdkVersion',
+    ]);
+    native.emit('connectFailure', { code: 53000 });
+    await expect(pending).rejects.toBeInstanceOf(SignalingConnectionError);
+  });
+
+  it('native connect ignores a platformName passed from JS', () => {
+    // The invalid videoTracks makes the native layer throw before it starts
+    // signaling. A platformName it still read would be rejected first.
+    expect(() =>
+      addon.connect('not-a-real-token', {
+        platformInfo: { platformName: 42 },
+        videoTracks: 'not-an-array',
+      } as never),
+    ).toThrow(/videoTracks must be an array/);
+  });
+
+  it('rejects with RoomLegacyRoomTypeDeprecatedError when Twilio refuses the Room type', async () => {
+    const native = fakeConnectingRoom();
+    vi.spyOn(addon, 'connect').mockReturnValue(native);
+    const pending = connect('not-a-real-token');
+    native.emit('connectFailure', { code: 53126, message: 'server text' });
+    await expect(pending).rejects.toMatchObject({
+      name: 'RoomLegacyRoomTypeDeprecatedError',
+      code: 53126,
+      message: 'Legacy room type no longer supported',
+    });
+  });
+});
+
 describe('video passed to connect() without audio, rejected by the Room', () => {
   // A Room bound to a fake native one. `reject` delivers a native publication
   // failure for the named track; `nativeDisconnected` delivers the native

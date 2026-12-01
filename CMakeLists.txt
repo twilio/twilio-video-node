@@ -113,6 +113,7 @@ add_library(${PROJECT_NAME} SHARED
    src/common/error.cpp
    src/common/async_context.cpp
    src/common/napi_options.cpp
+   src/common/log_redaction.cpp
    src/media/media_factory_wrap.cpp
    src/media/openh264_loader.cpp
    src/media/openh264_factories.cpp
@@ -138,6 +139,12 @@ target_compile_options(${PROJECT_NAME} PRIVATE
    $<$<CONFIG:Release>:-O3 -fPIC -fvisibility=hidden -fomit-frame-pointer>)
 target_compile_options(${PROJECT_NAME} PRIVATE
    $<$<CONFIG:Debug>:-O0 -g -fPIC -fvisibility=hidden>)
+
+# Hardening. _FORTIFY_SOURCE needs optimization, so Release only; -U first
+# because some toolchains already define it.
+target_compile_options(${PROJECT_NAME} PRIVATE
+   -fstack-protector-strong
+   $<$<CONFIG:Release>:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3>)
 
 target_include_directories(${PROJECT_NAME} PRIVATE
    ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -175,11 +182,15 @@ if(APPLE)
    if (NODEJS_LIBS STREQUAL "")
       target_link_options(${PROJECT_NAME} PRIVATE "-undefined" "dynamic_lookup")
    endif()
+   # Binds every symbol at load and leaves __DATA_CONST read-only after.
+   target_link_options(${PROJECT_NAME} PRIVATE -Wl,-fixup_chains)
 else()
    target_compile_definitions(${PROJECT_NAME} PUBLIC WEBRTC_LINUX)
    # add compiler/linker opttions to strip unused sections
    target_compile_options(${PROJECT_NAME} PRIVATE -ffunction-sections -fdata-sections)
    target_link_options(${PROJECT_NAME} PRIVATE -Wl,--gc-sections)
+   # Full RELRO and a non-executable stack.
+   target_link_options(${PROJECT_NAME} PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
    target_link_libraries(${PROJECT_NAME} PRIVATE
       pthread
       dl
