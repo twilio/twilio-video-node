@@ -13,6 +13,7 @@ import {
   RoomNotFoundError,
   SignalingConnectionError,
   MediaConnectionError,
+  MediaClientRemoteDescFailedError,
   ParticipantMaxTracksExceededError,
   twilioErrorFromCode,
   LocalVideoTrackPublication,
@@ -21,7 +22,7 @@ import {
   Room,
   ErrorCode,
 } from '../lib/index.js';
-import type { ConnectOptions, BandwidthProfileMode } from '../lib/index.js';
+import type { ConnectOptions, BandwidthProfileMode, LocalTrack } from '../lib/index.js';
 
 // Internal imports for testing non-exported utilities and error classes
 import {
@@ -862,6 +863,162 @@ describe('connect() platform identity', () => {
       code: 53126,
       message: 'Legacy room type no longer supported',
     });
+  });
+});
+
+describe('video passed to connect() without audio, rejected by the Room', () => {
+  // A Room bound to a fake native one. `reject` delivers a native publication
+  // failure for the named track; `nativeDisconnected` delivers the native
+  // `disconnected` event, which carries no error for a client disconnect.
+  function connectedRoom(seeded: LocalTrack[]) {
+    let emit: (event: string, data?: unknown) => void = () => {};
+    let emitRoom: (event: string, data?: unknown) => void = () => {};
+    const native = {
+      disconnects: 0,
+      localParticipant: {
+        setEventCallback(callback: typeof emit) {
+          emit = callback;
+        },
+        publishTrack: () => true,
+        unpublishTrack: () => true,
+      },
+      remoteParticipants: [],
+      setEventCallback(callback: typeof emitRoom) {
+        emitRoom = callback;
+      },
+      disconnect() {
+        native.disconnects++;
+      },
+      dispose() {},
+    };
+    const room = new Room(native as unknown as NativeRoom, seeded);
+    const local = room.localParticipant;
+    const errors: Array<TwilioError | undefined> = [];
+    room.on('disconnected', (_room, error) => errors.push(error));
+    const reject = (trackName: string, code = 53404) =>
+      emit('trackPublicationFailed', { code, trackName });
+    const accept = (trackName: string) =>
+      emit('trackPublished', { trackSid: 'MT1', trackName, kind: 'video' });
+    const nativeDisconnected = () => emitRoom('disconnected');
+    return { room, local, native, errors, reject, accept, nativeDisconnected };
+  }
+
+  it('disconnects once when the first video track is rejected', () => {
+    const { native, reject } = connectedRoom([
+      createLocalVideoTrack('cam'),
+      createLocalVideoTrack('screen'),
+    ]);
+
+    reject('cam');
+    reject('screen');
+
+    expect(native.disconnects).toBe(1);
+  });
+
+  it('reports MediaClientRemoteDescFailedError on the disconnected event', () => {
+    const { errors, reject, nativeDisconnected } = connectedRoom([createLocalVideoTrack('cam')]);
+
+    reject('cam');
+    nativeDisconnected();
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(MediaClientRemoteDescFailedError);
+    expect(errors[0]?.code).toBe(53402);
+  });
+
+  it('reports no error when the app calls disconnect()', () => {
+    const { room, errors, nativeDisconnected } = connectedRoom([createLocalVideoTrack('cam')]);
+
+    room.disconnect();
+    nativeDisconnected();
+
+    expect(errors).toEqual([undefined]);
+  });
+
+  it('reports no error when the app called disconnect() before the rejection arrived', () => {
+    const { room, errors, reject, nativeDisconnected } = connectedRoom([
+      createLocalVideoTrack('cam'),
+    ]);
+
+    room.disconnect();
+    reject('cam');
+    nativeDisconnected();
+
+    expect(errors).toEqual([undefined]);
+  });
+
+  it('reports the error when the app calls disconnect() after the SDK disconnected', () => {
+    const { room, errors, reject, nativeDisconnected } = connectedRoom([
+      createLocalVideoTrack('cam'),
+    ]);
+
+    reject('cam');
+    room.disconnect();
+    nativeDisconnected();
+
+    expect(errors[0]).toBeInstanceOf(MediaClientRemoteDescFailedError);
+  });
+
+  it('does not disconnect when the first video track fails for a reason other than its codec', () => {
+    const { native, reject } = connectedRoom([createLocalVideoTrack('cam')]);
+
+    reject('cam', 53302);
+
+    expect(native.disconnects).toBe(0);
+  });
+
+  it('does not disconnect when the first video track was published, then fails when republished', () => {
+    const cam = createLocalVideoTrack('cam');
+    const { local, native, reject, accept } = connectedRoom([cam]);
+    accept('cam');
+    local.unpublishTrack(cam);
+    local.publishTrack(cam);
+
+    reject('cam');
+
+    expect(native.disconnects).toBe(0);
+  });
+
+  it('does not disconnect when the first video track failed for another reason, then fails when republished', () => {
+    const cam = createLocalVideoTrack('cam');
+    const { local, native, reject } = connectedRoom([cam]);
+    reject('cam', 53302);
+    local.publishTrack(cam);
+
+    reject('cam');
+
+    expect(native.disconnects).toBe(0);
+  });
+
+  it('does not disconnect when only a later video track passed to connect() is rejected', () => {
+    const { native, reject } = connectedRoom([
+      createLocalVideoTrack('cam'),
+      createLocalVideoTrack('screen'),
+    ]);
+
+    reject('screen');
+
+    expect(native.disconnects).toBe(0);
+  });
+
+  it('does not disconnect when an audio track was also passed to connect()', () => {
+    const { native, reject } = connectedRoom([
+      createLocalVideoTrack('cam'),
+      createLocalAudioTrack('mic'),
+    ]);
+
+    reject('cam');
+
+    expect(native.disconnects).toBe(0);
+  });
+
+  it('does not disconnect for a video track published after connecting', () => {
+    const { local, native, reject } = connectedRoom([]);
+    local.publishTrack(createLocalVideoTrack('cam'));
+
+    reject('cam');
+
+    expect(native.disconnects).toBe(0);
   });
 });
 

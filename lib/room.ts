@@ -11,7 +11,7 @@ import type {
   StatsReport,
   Participant,
 } from './types.js';
-import { TwilioError, liftTwilioError } from './errors.js';
+import { TwilioError, MediaClientRemoteDescFailedError, liftTwilioError } from './errors.js';
 
 /**
  * Listener signatures for every event a {@link Room} can emit.
@@ -24,12 +24,13 @@ import { TwilioError, liftTwilioError } from './errors.js';
  */
 export type RoomEvents = {
   /**
-   * The local participant left the Room, either by calling
-   * {@link Room.disconnect} or because the server ended the session.
+   * The local participant left the Room: by calling {@link Room.disconnect},
+   * because the server ended the session, or because the SDK couldn't get a
+   * media connection (see "Known issues" in the README).
    *
    * @param room - The Room that was left.
-   * @param error - Why the Room ended, or omitted after a local
-   * {@link Room.disconnect}.
+   * @param error - Why the Room ended. Omitted when {@link Room.disconnect}
+   * ended it.
    */
   disconnected: (room: Room, error?: TwilioError) => void;
   /**
@@ -236,6 +237,10 @@ export class Room extends TypedEventEmitter<RoomEvents> {
   private _remoteParticipantCache = new Map<Participant.SID, RemoteParticipant>();
   private _seededTracks: ReadonlyArray<LocalTrack>;
   private _dataTracks: RoomDataTracks = { published: new Map(), released: false };
+  // Set when the SDK disconnects on its own; the native event for a client
+  // disconnect carries no error.
+  private _disconnectError: TwilioError | undefined;
+  private _disconnectRequested = false;
 
   /**
    * @internal `onConnected` fires once for the native connect signal, which is
@@ -281,7 +286,7 @@ export class Room extends TypedEventEmitter<RoomEvents> {
         // before surfacing the event, so neither hangs on a dead Room.
         this._tracks.releaseAllRemoteTracks();
         this._releaseDataTracks('Room disconnected before the send completed');
-        this.emit(event, this, data ? liftTwilioError(data) : undefined);
+        this.emit(event, this, data ? liftTwilioError(data) : this._disconnectError);
       } else if (ROOM_ERROR_EVENTS.has(event)) {
         this.emit(event, liftTwilioError(data));
       } else if (ROOM_OPTIONAL_ERROR_EVENTS.has(event)) {
@@ -335,6 +340,12 @@ export class Room extends TypedEventEmitter<RoomEvents> {
         this._native.localParticipant,
         this._seededTracks,
         this._dataTracks,
+        () => {
+          // A rejection queued before the app's own disconnect() still arrives.
+          if (this._disconnectRequested) return;
+          this._disconnectError = new MediaClientRemoteDescFailedError();
+          this._native.disconnect();
+        },
       );
     }
     return this._localParticipant;
@@ -393,6 +404,7 @@ export class Room extends TypedEventEmitter<RoomEvents> {
    * does not release the JS-side wrapper — call {@link Room.dispose} for that.
    */
   disconnect(): void {
+    this._disconnectRequested = true;
     this._native.disconnect();
   }
 

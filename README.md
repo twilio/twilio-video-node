@@ -120,6 +120,15 @@ main().catch(err => {
 
 Call `room.dispose()` when you are done with a Room. Until you do, the Node.js process does not exit; `disconnect()` leaves the Room but does not release its native resources. See [LIFECYCLE.md](LIFECYCLE.md).
 
+## Known issues
+
+- If the Room rejects the codec of the video tracks passed to `connect()` and no audio track was
+  passed, for example VP8 in a Room that allows only H.264, the participant can't get a media
+  connection. The SDK disconnects from the Room, and `disconnected` reports a
+  `MediaClientRemoteDescFailedError` (53402). To avoid it, also pass an audio track to `connect()`,
+  or publish the video with `publishTrack()` after `connect()` resolves. Joining again with the
+  same tracks fails the same way.
+
 ## Further reading
 
 - [FRAME_CONTRACT.md](FRAME_CONTRACT.md): buffer ownership, backpressure and drop semantics, timestamps, and publish invariants.

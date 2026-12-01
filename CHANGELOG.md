@@ -16,6 +16,15 @@ development only. See the [README](README.md#requirements) for details.
 - The native addon is now linked with full RELRO on Linux and chained fixups on macOS, so its
   symbol bindings are read-only once it loads.
 
+## Known Issues
+
+- If the Room rejects the codec of the video tracks passed to `connect()` and no audio track was
+  passed, for example VP8 in a Room that allows only H.264, the participant can't get a media
+  connection. The SDK disconnects from the Room, and `disconnected` reports a
+  `MediaClientRemoteDescFailedError` (53402). To avoid it, also pass an audio track to `connect()`,
+  or publish the video with `publishTrack()` after `connect()` resolves. Joining again with the
+  same tracks fails the same way.
+
 # 1.0.0-rc.4 (November 18, 2026)
 
 ## Breaking Changes
