@@ -1011,6 +1011,64 @@ describe('Data track receive queue', () => {
       await Promise.all([connA.cleanup(), connB.cleanup()]);
     }
   });
+
+  // Each dataTracks read builds another native track object, which the track
+  // registry discards in favor of the cached RemoteDataTrack. Until it is
+  // collected it must not queue its own copy of every message.
+  it('queues messages only for a native track object that has a listener', async () => {
+    const total = 100;
+    const extraReads = 60;
+    // Small enough to arrive within the 5 s stall.
+    const payload = 'x'.repeat(8 * 1024);
+    const roomName = uniqueRoom();
+    const dataTrack = createLocalDataTrack('flood');
+    const { connA, connB, remoteA } = await connectPair(roomName);
+
+    const trackPromise = waitForEvent<RemoteDataTrack>(
+      remoteA,
+      'trackSubscribed',
+      TIMEOUT.subscribe,
+    );
+    connA.room.localParticipant.publishTrack(dataTrack);
+    const remoteDataTrack = await trackPromise;
+    await sleep(TIMEOUT.negotiate);
+
+    // Held here so garbage collection cannot free them during the test.
+    const native = (remoteA as unknown as { _native: { dataTracks: unknown[] } })._native;
+    const extra = Array.from({ length: extraReads }, () => native.dataTracks);
+
+    let received = 0;
+    const lastReceived = new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(
+        () => reject(new Error(`Last message never arrived; received ${received}`)),
+        TIMEOUT.mediaFlow,
+      );
+      remoteDataTrack.on('message', () => {
+        if (++received < total) return;
+        clearTimeout(timeout);
+        resolve();
+      });
+    });
+
+    try {
+      const before = process.memoryUsage().rss;
+      for (let i = 0; i < total; i++) void dataTrack.send(payload);
+      const until = Date.now() + 5000;
+      while (Date.now() < until) {
+        // Block the event loop so every message waits in the native queues.
+      }
+      const growth = process.memoryUsage().rss - before;
+      await lastReceived;
+
+      // The listener's own queue holds 100 x 8 KB, under 1 MB. A queue for
+      // each extra object adds tens of MB.
+      expect(extra).toHaveLength(extraReads);
+      expect(growth / (1024 * 1024)).toBeLessThan(8);
+    } finally {
+      remoteDataTrack.removeAllListeners('message');
+      await Promise.all([connA.cleanup(), connB.cleanup()]);
+    }
+  });
 });
 
 describe('participantDisconnected', () => {

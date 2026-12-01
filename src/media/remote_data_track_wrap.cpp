@@ -37,16 +37,17 @@ public:
     // every call, by design, matching RemoteVideoTrack/RemoteAudioTrack. Each
     // one the caller independently obtains and calls onMessage() on should
     // independently receive messages, the same way more than one video sink
-    // can be attached to a single video track.
+    // can be attached to a single video track. A wrap registers only while it
+    // has a message callback, so the wraps nobody listens on queue nothing.
     void bind(RemoteDataTrackWrap* wrap, AsyncContext* ctx, std::shared_ptr<std::atomic<bool>> alive) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (closed_->load(std::memory_order_acquire)) return;
         targets_.push_back({wrap, ctx, std::move(alive)});
     }
 
-    // Removes `wrap` from delivery. Called from the wrap's destructor before
-    // its AsyncContext is destroyed, so dispatch() is never called against a
-    // dangling pointer.
+    // Removes `wrap` from delivery. Called when its message callback is
+    // removed, and from its destructor before its AsyncContext is destroyed,
+    // so dispatch() is never called against a dangling pointer.
     void unbind(RemoteDataTrackWrap* wrap) {
         std::lock_guard<std::mutex> lock(mutex_);
         targets_.erase(std::remove_if(targets_.begin(), targets_.end(),
@@ -202,7 +203,6 @@ Napi::Object RemoteDataTrackWrap::NewInstance(Napi::Env env, std::shared_ptr<twi
         }
     }
     wrap->observer_ = observer;
-    observer->bind(wrap, wrap->asyncContext_.get(), wrap->alive_);
 
     return scope.Escape(obj).ToObject();
 }
@@ -310,12 +310,20 @@ Napi::Value RemoteDataTrackWrap::OnMessage(const Napi::CallbackInfo& info) {
 
     messageCallback_.Reset();
     messageCallback_ = Napi::Persistent(info[0].As<Napi::Function>());
+    if (!bound_ && observer_) {
+        observer_->bind(this, asyncContext_.get(), alive_);
+        bound_ = true;
+    }
 
     return env.Undefined();
 }
 
 Napi::Value RemoteDataTrackWrap::RemoveMessageCallback(const Napi::CallbackInfo& info) {
     messageCallback_.Reset();
+    if (bound_) {
+        observer_->unbind(this);
+        bound_ = false;
+    }
     return info.Env().Undefined();
 }
 
