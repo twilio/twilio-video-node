@@ -139,6 +139,7 @@ export {
   RoomMaxParticipantsExceededError,
   RoomNotFoundError,
   RoomCompletedError,
+  RoomLegacyRoomTypeDeprecatedError,
   // Participant
   ParticipantMaxTracksExceededError,
   ParticipantDuplicateIdentityError,
@@ -255,7 +256,6 @@ export function connect(token: string, options: ConnectOptions = {}): Promise<Ro
   // Pre-populate platformInfo so C++ just reads it
   const platformInfo: PlatformInfo = {
     sdkVersion: SDK_VERSION,
-    platformName: 'nodejs',
     platformVersion: process.version.replace(/^v/, ''),
     deviceArchitecture: process.arch,
   };
@@ -653,6 +653,8 @@ export const ErrorCode = Object.freeze({
   ROOM_MAX_PARTICIPANTS_EXCEEDED: 53105,
   /** The Room has been completed, and the requested operation cannot be performed on it. */
   ROOM_COMPLETED: 53118,
+  /** The Room's type is not supported. Use a Group Room. */
+  ROOM_LEGACY_ROOM_TYPE_DEPRECATED: 53126,
   /** The participant has reached its maximum number of published tracks. */
   PARTICIPANT_MAX_TRACKS_EXCEEDED: 53203,
   /** The participant was disconnected because another joined with the same identity. */
