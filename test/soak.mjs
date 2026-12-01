@@ -9,9 +9,11 @@
  *
  * Usage:
  *   node test/soak.mjs --minutes 60 [--out soak-full-60m.json] [--sample 30] [--rss-advisory]
+ *     [--plateau-hours 12]
  *
- * Requires TWILIO_ACCOUNT_SID / TWILIO_API_KEY / TWILIO_API_SECRET, a built
- * addon, and `npm run build:ts`.
+ * Requires TWILIO_ACCOUNT_SID / TWILIO_API_KEY / TWILIO_API_SECRET, or VENDOR_URL
+ * to get credentials from the vendor as the integration tests do, a built addon,
+ * and `npm run build:ts`.
  *
  * What it does, continuously:
  *   - Alice publishes video (640x480 @ ~15fps) and audio (48kHz mono, 10ms)
@@ -20,6 +22,8 @@
  *     frames written/delivered/dropped
  *
  * --rss-advisory reports RSS growth without failing the run, for sanitizer builds.
+ *
+ * --plateau-hours fails the run when RSS grows faster than 5 MB/h over the last h hours.
  *
  * Each sample is also appended, as it is taken, to a .jsonl file named after
  * --out (soak-full-60m.jsonl by default), so a run that crashes or is killed keeps
@@ -33,7 +37,8 @@ import { fileURLToPath } from 'node:url';
 import twilio from 'twilio';
 // The built bundle, not lib/: this runs under plain node with no TS loader.
 import { connect, createLocalVideoTrack, createLocalAudioTrack } from '../dist/index.mjs';
-import { soakFindings } from './soak_findings.mjs';
+import { plateauWindow, soakFindings } from './soak_findings.mjs';
+import { callVendor, usingVendor } from './helpers/vendor.ts';
 import { fdCount, threadCount } from './soak_counters.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -71,11 +76,22 @@ if (!['idle', 'publish', 'full'].includes(MODE)) {
 const OUT = path.resolve(ROOT, arg('out', `soak-${MODE}-${MINUTES}m.json`));
 const SAMPLES_OUT = `${OUT.replace(/\.json$/, '')}.jsonl`;
 const RSS_ADVISORY = process.argv.includes('--rss-advisory');
+const PLATEAU_HOURS = arg('plateau-hours') ? Number(arg('plateau-hours')) : null;
 
 const VIDEO_FPS = 15;
 const AUDIO_CHUNK_MS = 10;
 
-function token(identity, room) {
+async function token(identity, room) {
+  if (usingVendor()) {
+    // The vendor caps the TTL at 1 h, so a run with VENDOR_URL needs --rotate-hours below 1.
+    const { token: vended } = await callVendor('mint-token', {
+      identity,
+      grant: 'video',
+      room,
+      ttl: 3600,
+    });
+    return vended;
+  }
   const t = new AccessToken(
     process.env.TWILIO_ACCOUNT_SID,
     process.env.TWILIO_API_KEY,
@@ -120,6 +136,17 @@ function fail(err) {
  * that covers it. Implicitly created rooms only ever get the default.
  */
 async function createRoomWithDuration(room, seconds) {
+  if (usingVendor()) {
+    const created = await callVendor('create-room', {
+      name: room,
+      type: 'group',
+      roomOptions: { maxParticipantDuration: seconds },
+    });
+    log(
+      `pre-created room ${created.sid} with maxParticipantDuration=${created.maxParticipantDuration}s`,
+    );
+    return created;
+  }
   const apiKey = process.env.TWILIO_API_KEY;
   const apiSecret = process.env.TWILIO_API_SECRET;
   const body = new URLSearchParams({
@@ -163,6 +190,7 @@ async function main() {
   // Throws before connecting if either counter can't run on this machine.
   fdCount(process.pid);
   threadCount(process.pid);
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(SAMPLES_OUT, '');
   // Drop an earlier run's summary.
   fs.rmSync(OUT, { force: true });
@@ -231,12 +259,12 @@ async function main() {
     });
     const audioTrack = createLocalAudioTrack('soak-mic');
 
-    const alice = await connect(token('alice', room), {
+    const alice = await connect(await token('alice', room), {
       name: room,
       ...(publishing ? { videoTracks: [videoTrack], audioTracks: [audioTrack] } : {}),
       connectionTimeout: 30_000,
     });
-    const bob = await connect(token('bob', room), { name: room, connectionTimeout: 30_000 });
+    const bob = await connect(await token('bob', room), { name: room, connectionTimeout: 30_000 });
     log(`session ${sessions}: connected room=${alice.sid}`);
 
     const session = {
@@ -409,6 +437,9 @@ async function main() {
   };
   const rssSlopeMBPerHour = slopePerHour(analysed, 'rssMB');
   const heapSlopeMBPerHour = slopePerHour(analysed, 'heapUsedMB');
+  const plateauSlopeMBPerHour = PLATEAU_HOURS
+    ? slopePerHour(plateauWindow(samples, PLATEAU_HOURS, warmupSeconds), 'rssMB')
+    : null;
 
   // A slope fitted over a few minutes is dominated by start-up and says
   // nothing about a leak, however confident the number looks. Below this span
@@ -436,6 +467,9 @@ async function main() {
     trendIsMeaningful,
     rssSlopeMBPerHour: +rssSlopeMBPerHour.toFixed(2),
     heapSlopeMBPerHour: +heapSlopeMBPerHour.toFixed(2),
+    plateauHours: PLATEAU_HOURS,
+    plateauSlopeMBPerHour:
+      plateauSlopeMBPerHour === null ? null : +plateauSlopeMBPerHour.toFixed(2),
     fdStart: samples[0].fds,
     fdEnd: samples[samples.length - 1].fds,
     threadStart: samples[0].threads,

@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fdCount, threadCount } from './soak_counters.mjs';
-import { soakFindings } from './soak_findings.mjs';
+import { plateauWindow, soakFindings } from './soak_findings.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -52,6 +53,44 @@ describe('soakFindings', () => {
       { rssAdvisory: true },
     );
     expect(problems).toEqual(['fd count rose 40 -> 100']);
+  });
+
+  it('fails the run when the plateau slope is above 5 MB/h', () => {
+    const { problems } = soakFindings({
+      ...clean,
+      plateauHours: 2.5,
+      plateauSlopeMBPerHour: 5.5,
+    });
+    expect(problems).toEqual(['RSS trending +5.5 MB/hour over the last 2.5 h']);
+  });
+
+  it('passes a plateau slope below 5 MB/h', () => {
+    const { problems } = soakFindings({ ...clean, plateauHours: 2.5, plateauSlopeMBPerHour: 4.5 });
+    expect(problems).toEqual([]);
+  });
+
+  it('reports a plateau breach as advisory with rssAdvisory', () => {
+    const { problems, advisories } = soakFindings(
+      { ...clean, plateauHours: 2.5, plateauSlopeMBPerHour: 5.5 },
+      { rssAdvisory: true },
+    );
+    expect(problems).toEqual([]);
+    expect(advisories).toEqual(['RSS trending +5.5 MB/hour over the last 2.5 h']);
+  });
+});
+
+describe('plateauWindow', () => {
+  // One sample every 30 minutes over 5 hours.
+  const samples = Array.from({ length: 11 }, (_, i) => ({ t: i * 1800 }));
+
+  it('keeps only the samples in the last `hours` hours', () => {
+    const window = plateauWindow(samples, 2.5, 1800);
+    expect(window.map(s => s.t)).toEqual([9000, 10800, 12600, 14400, 16200, 18000]);
+  });
+
+  it('never includes warm-up samples', () => {
+    const window = plateauWindow(samples, 10, 1800);
+    expect(window[0].t).toBe(1800);
   });
 });
 
@@ -123,6 +162,11 @@ function stageSoak({ counters } = {}) {
   for (const file of ['soak.mjs', 'soak_findings.mjs', 'soak_counters.mjs']) {
     fs.copyFileSync(path.join(HERE, file), path.join(dir, 'test', file));
   }
+  fs.mkdirSync(path.join(dir, 'test', 'helpers'));
+  fs.copyFileSync(
+    path.join(HERE, 'helpers', 'vendor.ts'),
+    path.join(dir, 'test', 'helpers', 'vendor.ts'),
+  );
   fs.copyFileSync(
     path.join(HERE, 'helpers', 'soak_fake_sdk.mjs'),
     path.join(dir, 'dist', 'index.mjs'),
@@ -240,4 +284,113 @@ describe('soak.mjs killed before the end of the run', () => {
     const lines = fs.readFileSync(jsonl, 'utf-8').trim().split('\n');
     expect(JSON.parse(lines[0]).rssMB).toBeGreaterThan(0);
   }, 20_000);
+});
+
+describe('soak.mjs with --out in a new directory', () => {
+  let dir;
+  let run;
+
+  beforeAll(() => {
+    dir = stageSoak();
+    const args = ['test/soak.mjs', '--minutes', '1', '--sample', '1', '--warmup', '0'];
+    run = spawnSync(
+      process.execPath,
+      [...args, '--plateau-hours', '1', '--out', path.join('sub', 'out.json')],
+      {
+        cwd: dir,
+        encoding: 'utf-8',
+        timeout: 20_000,
+        killSignal: 'SIGKILL',
+        env: { ...process.env, ...FAKE_CREDENTIALS },
+      },
+    );
+  }, 30_000);
+
+  afterAll(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('creates the directory', () => {
+    expect(run.status, run.stdout + run.stderr).toBe(1);
+    expect(fs.existsSync(path.join(dir, 'sub', 'out.json'))).toBe(true);
+  });
+
+  it('records the plateau slope in the summary', () => {
+    const { summary } = JSON.parse(fs.readFileSync(path.join(dir, 'sub', 'out.json'), 'utf-8'));
+    expect(summary.plateauHours).toBe(1);
+    expect(typeof summary.plateauSlopeMBPerHour).toBe('number');
+  });
+});
+
+describe('soak.mjs with VENDOR_URL', () => {
+  let dir;
+  let vendor;
+  let run;
+  const calls = [];
+
+  beforeAll(async () => {
+    dir = stageSoak();
+    vendor = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        const call = JSON.parse(body);
+        calls.push(call);
+        const reply =
+          call.action === 'mint-token'
+            ? { token: `vended-${call.identity}` }
+            : { sid: 'RMvended', uniqueName: call.name, maxParticipantDuration: 660 };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(reply));
+      });
+    });
+    await new Promise(resolve => vendor.listen(0, '127.0.0.1', resolve));
+    const env = {
+      ...process.env,
+      VENDOR_URL: `http://127.0.0.1:${vendor.address().port}/vendor`,
+      VENDOR_TOKEN: 'fake',
+    };
+    for (const name of [
+      ...Object.keys(FAKE_CREDENTIALS),
+      'ACTIONS_ID_TOKEN_REQUEST_URL',
+      'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
+    ]) {
+      delete env[name];
+    }
+    // Async, so this process can answer the vendor calls.
+    const child = spawn(process.execPath, SOAK_ARGS, { cwd: dir, env });
+    let stdout = '';
+    child.stdout.on('data', chunk => (stdout += chunk));
+    child.stderr.on('data', chunk => (stdout += chunk));
+    const timer = setTimeout(() => child.kill('SIGKILL'), 20_000);
+    const status = await new Promise(resolve => child.once('exit', resolve));
+    clearTimeout(timer);
+    run = { status, stdout };
+  }, 30_000);
+
+  afterAll(() => {
+    vendor?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('connects without TWILIO_* credentials', () => {
+    expect(run.status, run.stdout).toBe(1);
+    expect(run.stdout).toContain('SOAK ABORTED: alice disconnected unexpectedly');
+  });
+
+  it('creates the room through the vendor with a participant duration', () => {
+    const creates = calls.filter(c => c.action === 'create-room');
+    expect(creates).toHaveLength(1);
+    expect(creates[0].roomOptions).toEqual({ maxParticipantDuration: 660 });
+  });
+
+  it('mints each token for that room within the vendor TTL', () => {
+    const room = calls.find(c => c.action === 'create-room').name;
+    const mints = calls.filter(c => c.action === 'mint-token');
+    expect(mints.map(m => [m.identity, m.grant, m.room])).toEqual([
+      ['alice', 'video', room],
+      ['bob', 'video', room],
+    ]);
+    for (const m of mints) expect(m.ttl).toBeLessThanOrEqual(3600);
+  });
 });

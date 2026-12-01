@@ -2,12 +2,16 @@
 // hold the event loop open like live native tracks.
 import { EventEmitter } from 'node:events';
 
-// Answer the room pre-create locally.
-globalThis.fetch = async () => ({
-  ok: true,
-  json: async () => ({ sid: 'RMfake', max_participant_duration: 600 }),
-  text: async () => '',
-});
+// Answer the room pre-create locally; other requests, such as to a stub vendor, go through.
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (!String(url).startsWith('https://video.twilio.com/')) return realFetch(url, init);
+  return {
+    ok: true,
+    json: async () => ({ sid: 'RMfake', max_participant_duration: 600 }),
+    text: async () => '',
+  };
+};
 
 function fakeTrack() {
   setInterval(() => {}, 1_000);
