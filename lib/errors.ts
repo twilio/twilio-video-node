@@ -152,6 +152,15 @@ export class RoomCompletedError extends defineError(
   53118,
   'Room completed',
 ) {}
+/**
+ * {@link connect} targeted a Room whose type this SDK doesn't support, such as a
+ * Peer-to-Peer or Go Room. Use a Group Room. Code `53126`.
+ */
+export class RoomLegacyRoomTypeDeprecatedError extends defineError(
+  'RoomLegacyRoomTypeDeprecatedError',
+  53126,
+  'Legacy room type no longer supported',
+) {}
 
 // --- Participant (532xx) ---
 
@@ -327,6 +336,7 @@ for (const cls of [
   RoomMaxParticipantsExceededError,
   RoomNotFoundError,
   RoomCompletedError,
+  RoomLegacyRoomTypeDeprecatedError,
   ParticipantMaxTracksExceededError,
   ParticipantDuplicateIdentityError,
   TrackInvalidError,

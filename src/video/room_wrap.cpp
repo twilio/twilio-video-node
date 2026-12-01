@@ -408,12 +408,15 @@ static bool parseConnectOptions(Napi::Env env, const Napi::Object& opts,
         builder.setIceOptions(iceOptions);
     }
 
-    // Platform info (pre-populated by TS layer)
+    // Platform info (versions and architecture pre-populated by TS layer).
+    // platformName is set here and never read from JS: rtc-cpp derives the
+    // SDK identity the server sees from it.
     if (!requireType(opts, "platformInfo", opts.Get("platformInfo").IsObject(),
                      "platformInfo must be an object")) return false;
+    twilio::PlatformInfo platformInfo;
+    platformInfo.platformName = "nodejs";
     if (opts.Has("platformInfo")) {
         auto piObj = opts.Get("platformInfo").As<Napi::Object>();
-        twilio::PlatformInfo platformInfo;
         // Reads a present string subfield, rejecting a wrong type with a TypeError.
         auto readPlatformString = [&](const char* field, std::string& out) -> bool {
             if (!piObj.Has(field)) return true;
@@ -426,11 +429,10 @@ static bool parseConnectOptions(Napi::Env env, const Napi::Object& opts,
             return true;
         };
         if (!readPlatformString("sdkVersion", platformInfo.sdkVersion)) return false;
-        if (!readPlatformString("platformName", platformInfo.platformName)) return false;
         if (!readPlatformString("platformVersion", platformInfo.platformVersion)) return false;
         if (!readPlatformString("deviceArchitecture", platformInfo.hwDeviceArch)) return false;
-        builder.setPlatformInfo(platformInfo);
     }
+    builder.setPlatformInfo(platformInfo);
 
     // Tracks
     if (!requireType(opts, "videoTracks", opts.Get("videoTracks").IsArray(),

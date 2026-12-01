@@ -288,7 +288,6 @@ export interface AudioTrackOptions {
 /** Internal — auto-detected by the SDK, not user-facing. */
 export interface PlatformInfo {
   sdkVersion: string;
-  platformName: string;
   platformVersion: string;
   deviceArchitecture: string;
 }

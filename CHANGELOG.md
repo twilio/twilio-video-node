@@ -3,6 +3,12 @@ development only. See the [README](README.md#requirements) for details.
 
 # 1.0.0-rc.5 (In Progress)
 
+## Features
+
+- `connect()` now rejects with `RoomLegacyRoomTypeDeprecatedError`
+  (`ErrorCode.ROOM_LEGACY_ROOM_TYPE_DEPRECATED`, code 53126) when Twilio refuses the Room's type,
+  such as a Peer-to-Peer or Go Room. Use a Group Room.
+
 ## Bug Fixes
 
 - Updated the bundled Twilio Video SDK for C++ to 7.2.4, which includes a WebRTC security fix.
