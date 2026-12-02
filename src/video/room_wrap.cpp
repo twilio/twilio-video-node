@@ -539,8 +539,10 @@ Napi::Value RoomWrap::Connect(const Napi::CallbackInfo& info) {
         return env.Undefined();
     }
 
+    // rtc-cpp returns no Room only when it couldn't create a media engine. Code 0
+    // tells connect() to raise MediaEngineLoadError.
     if (!roomWrap->room_) {
-        Napi::Error::New(env, "Failed to create room").ThrowAsJavaScriptException();
+        createTwilioError(env, 0, "Failed to create the media engine").ThrowAsJavaScriptException();
         return env.Undefined();
     }
 
