@@ -209,6 +209,12 @@ export class TrackNameIsDuplicatedError extends defineError(
   53304,
   'Track name is duplicated',
 ) {}
+/** A data track message was not sent because the send buffer had no room for it. Code `53307`. */
+export class TrackDataTrackSendBufferFullError extends defineError(
+  'TrackDataTrackSendBufferFullError',
+  53307,
+  'Data Track send buffer is full',
+) {}
 
 // --- Media (534xx) ---
 
@@ -255,6 +261,12 @@ export class MediaConnectionError extends defineError(
   'MediaConnectionError',
   53405,
   'Media connection failed or Media activity ceased',
+) {}
+/** The data channel used by a data track had a problem. Code `53406`. */
+export class MediaDataTrackFailedError extends defineError(
+  'MediaDataTrackFailedError',
+  53406,
+  'The data channel used by the data track had a problem',
 ) {}
 
 // --- SDK-local conditions ---
@@ -326,7 +338,11 @@ export class MediaEngineLoadError extends defineError(
   'Failed to create the media engine',
 ) {}
 
-/** A `LocalDataTrack.send()` message could not be delivered. */
+/**
+ * The SDK settled a `LocalDataTrack.send()` itself because no Room could report it: the track was
+ * not published, or its Room disconnected or was disposed, its publication failed, or the track was
+ * destroyed before the send completed.
+ */
 export class DataTrackSendError extends defineError(
   'DataTrackSendError',
   SDK_LOCAL_CODE,
@@ -357,12 +373,14 @@ for (const cls of [
   TrackNameTooLongError,
   TrackNameCharsInvalidError,
   TrackNameIsDuplicatedError,
+  TrackDataTrackSendBufferFullError,
   MediaClientLocalDescFailedError,
   MediaServerLocalDescFailedError,
   MediaClientRemoteDescFailedError,
   MediaServerRemoteDescFailedError,
   MediaNoSupportedCodecError,
   MediaConnectionError,
+  MediaDataTrackFailedError,
 ]) {
   SUBCLASSES_BY_CODE[cls.code] = cls;
 }

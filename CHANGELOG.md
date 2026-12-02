@@ -15,6 +15,13 @@ development only. See the [README](README.md#requirements) for details.
   when the media engine can't be created.
 - `createLocalDataTrack()` throws `TypeError` instead of `Error` when both `maxRetransmits` and
   `maxPacketLifeTime` are set.
+- `LocalDataTrack.send()` now resolves a failed send with `error` set to an `Error` instead of a
+  string: `TrackDataTrackSendBufferFullError` (`ErrorCode.TRACK_DATA_TRACK_SEND_BUFFER_FULL`,
+  code 53307) when the send buffer is full, `MediaDataTrackFailedError`
+  (`ErrorCode.MEDIA_DATA_TRACK_FAILED`, code 53406) when the data channel fails, or
+  `DataTrackSendError` when the track isn't published, or its Room or publication goes away before
+  the send completes. `error.message` keeps the previous text, so read `result.error.message`
+  where you used `result.error`.
 
 ## Features
 

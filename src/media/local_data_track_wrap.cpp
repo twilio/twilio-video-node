@@ -1,4 +1,5 @@
 #include "local_data_track_wrap.h"
+#include "../common/error.h"
 
 namespace twilio_video_node {
 namespace {
@@ -11,6 +12,10 @@ Napi::Value RequestedOptionOrNull(Napi::Env env, int value) {
     }
     return Napi::Number::New(env, value);
 }
+
+// The code on a send the SDK settles itself, because no Room will report it.
+// The JS wrapper turns it into a DataTrackSendError.
+constexpr int kSdkSettledCode = 0;
 
 }
 
@@ -27,10 +32,11 @@ void LocalDataTrackSendObserver::onSendProcessedWithFailure(
     const twilio::video::Error twilio_error) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!owner_ || !owner_->asyncContext_) return;
+    const int code = twilio_error.getCode();
     const std::string message = twilio_error.getMessage();
     LocalDataTrackWrap* owner = owner_;
-    owner_->asyncContext_->dispatch([owner, message_id, message](Napi::Env) {
-        owner->settleSend(static_cast<uint64_t>(message_id), false, message);
+    owner_->asyncContext_->dispatch([owner, message_id, code, message](Napi::Env) {
+        owner->settleSend(static_cast<uint64_t>(message_id), false, code, message);
     });
 }
 
@@ -41,7 +47,7 @@ void LocalDataTrackSendObserver::onSendProcessedSuccessfully(
     if (!owner_ || !owner_->asyncContext_) return;
     LocalDataTrackWrap* owner = owner_;
     owner_->asyncContext_->dispatch([owner, message_id](Napi::Env) {
-        owner->settleSend(static_cast<uint64_t>(message_id), true, std::string());
+        owner->settleSend(static_cast<uint64_t>(message_id), true, 0, std::string());
     });
 }
 
@@ -61,7 +67,9 @@ void LocalDataTrackWrap::Init(Napi::Env env, Napi::Object exports) {
         InstanceAccessor("maxRetransmits", &LocalDataTrackWrap::GetMaxRetransmits, nullptr),
         InstanceAccessor("reliable", &LocalDataTrackWrap::IsReliable, nullptr),
         InstanceAccessor("ordered", &LocalDataTrackWrap::IsOrdered, nullptr),
-        InstanceMethod("send", &LocalDataTrackWrap::Send),
+        // Writable so createLocalDataTrack can replace it on the instance with
+        // a wrapper that turns the result's error into an error class.
+        InstanceMethod("send", &LocalDataTrackWrap::Send, napi_default_method),
         InstanceMethod("_attachRoom", &LocalDataTrackWrap::AttachRoom),
         InstanceMethod("_detachRoom", &LocalDataTrackWrap::DetachRoom),
         InstanceMethod("_settlePendingIfUnpublished", &LocalDataTrackWrap::SettlePendingIfUnpublished),
@@ -125,13 +133,13 @@ void LocalDataTrackWrap::settleAllPending(const std::string& error) {
         auto result = Napi::Object::New(env);
         result.Set("ok", Napi::Boolean::New(env, false));
         result.Set("messageId", Napi::Number::New(env, static_cast<double>(entry.first)));
-        result.Set("error", Napi::String::New(env, error));
+        result.Set("error", createTwilioErrorObject(env, kSdkSettledCode, error));
         // Resolve, never reject: same rule as settleSend().
         deferred.Resolve(result);
     }
 }
 
-void LocalDataTrackWrap::settleSend(uint64_t id, bool ok, const std::string& error) {
+void LocalDataTrackWrap::settleSend(uint64_t id, bool ok, int code, const std::string& error) {
     auto it = pendingSends_.find(id);
     if (it == pendingSends_.end()) return;
 
@@ -144,7 +152,7 @@ void LocalDataTrackWrap::settleSend(uint64_t id, bool ok, const std::string& err
     auto result = Napi::Object::New(env);
     result.Set("ok", Napi::Boolean::New(env, ok));
     result.Set("messageId", Napi::Number::New(env, static_cast<double>(id)));
-    if (!ok) result.Set("error", Napi::String::New(env, error));
+    if (!ok) result.Set("error", createTwilioErrorObject(env, code, error));
     // Always resolves, never rejects: a fire-and-forget send() must not produce
     // an unhandled rejection.
     deferred.Resolve(result);
@@ -229,7 +237,8 @@ Napi::Value LocalDataTrackWrap::Send(const Napi::CallbackInfo& info) {
         auto result = Napi::Object::New(env);
         result.Set("ok", Napi::Boolean::New(env, false));
         result.Set("messageId", Napi::Number::New(env, static_cast<double>(id)));
-        result.Set("error", Napi::String::New(env, "Data track is not published to a Room"));
+        result.Set("error", createTwilioErrorObject(env, kSdkSettledCode,
+                                                    "Data track is not published to a Room"));
         deferred.Resolve(result);
         return deferred.Promise();
     }

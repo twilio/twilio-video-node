@@ -62,8 +62,9 @@ private:
     Napi::Value DetachRoom(const Napi::CallbackInfo& info);
     Napi::Value SettlePendingIfUnpublished(const Napi::CallbackInfo& info);
 
-    /** @internal Resolves the pending promise for `id`. JS thread only. */
-    void settleSend(uint64_t id, bool ok, const std::string& error);
+    /** @internal Resolves the pending promise for `id`; `code` and `error` apply when `ok` is
+     * false. JS thread only. */
+    void settleSend(uint64_t id, bool ok, int code, const std::string& error);
     /**
      * @internal Resolves every still-pending send with `ok:false`. Used on
      * teardown, where rtc-cpp will never report the outcome. JS thread only.
