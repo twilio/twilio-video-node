@@ -78,9 +78,9 @@ const CODED = [
 ] as const;
 
 describe('Twilio-coded error subclasses', () => {
-  it.each(CODED.map(([cls, code]) => [cls.name, cls, code] as const))(
+  it.each(CODED.map(([cls, code]) => [cls.name, code, cls] as const))(
     '%s pins code %i and is a TwilioError',
-    (name, Cls, code) => {
+    (name, code, Cls) => {
       const err = new Cls();
       expect(err).toBeInstanceOf(TwilioError);
       expect(err).toBeInstanceOf(Error);
