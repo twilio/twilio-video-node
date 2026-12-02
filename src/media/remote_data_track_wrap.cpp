@@ -20,6 +20,11 @@ Napi::Value SubscribedOptionOrNull(Napi::Env env, uint16_t value) {
     return Napi::Number::New(env, value);
 }
 
+// A remote peer sets the message rate and a message can be 64 KB, so a stalled
+// event loop must not buffer them without limit. The queue drops the oldest
+// message. The drop warning in lib/remote_track.ts names this bound.
+constexpr size_t kMaxQueuedMessages = 1024;
+
 }
 
 class RemoteDataTrackObserverImpl : public twilio::media::RemoteDataTrackObserver {
@@ -32,16 +37,17 @@ public:
     // every call, by design, matching RemoteVideoTrack/RemoteAudioTrack. Each
     // one the caller independently obtains and calls onMessage() on should
     // independently receive messages, the same way more than one video sink
-    // can be attached to a single video track.
+    // can be attached to a single video track. A wrap registers only while it
+    // has a message callback, so the wraps nobody listens on queue nothing.
     void bind(RemoteDataTrackWrap* wrap, AsyncContext* ctx, std::shared_ptr<std::atomic<bool>> alive) {
         std::lock_guard<std::mutex> lock(mutex_);
         if (closed_->load(std::memory_order_acquire)) return;
         targets_.push_back({wrap, ctx, std::move(alive)});
     }
 
-    // Removes `wrap` from delivery. Called from the wrap's destructor before
-    // its AsyncContext is destroyed, so dispatch() is never called against a
-    // dangling pointer.
+    // Removes `wrap` from delivery. Called when its message callback is
+    // removed, and from its destructor before its AsyncContext is destroyed,
+    // so dispatch() is never called against a dangling pointer.
     void unbind(RemoteDataTrackWrap* wrap) {
         std::lock_guard<std::mutex> lock(mutex_);
         targets_.erase(std::remove_if(targets_.begin(), targets_.end(),
@@ -178,7 +184,7 @@ Napi::Object RemoteDataTrackWrap::NewInstance(Napi::Env env, std::shared_ptr<twi
     Napi::Object obj = constructor_.New({});
     RemoteDataTrackWrap* wrap = Napi::ObjectWrap<RemoteDataTrackWrap>::Unwrap(obj);
     wrap->track_ = track;
-    wrap->asyncContext_ = std::make_unique<AsyncContext>(env, 0);
+    wrap->asyncContext_ = std::make_unique<AsyncContext>(env, kMaxQueuedMessages);
 
     std::shared_ptr<RemoteDataTrackObserverImpl> observer;
     {
@@ -197,7 +203,6 @@ Napi::Object RemoteDataTrackWrap::NewInstance(Napi::Env env, std::shared_ptr<twi
         }
     }
     wrap->observer_ = observer;
-    observer->bind(wrap, wrap->asyncContext_.get(), wrap->alive_);
 
     return scope.Escape(obj).ToObject();
 }
@@ -233,18 +238,31 @@ RemoteDataTrackWrap::~RemoteDataTrackWrap() {
     }
 }
 
+uint64_t RemoteDataTrackWrap::takeDroppedCount() {
+    uint64_t total = asyncContext_->droppedCount();
+    uint64_t dropped = total - reportedDropped_;
+    reportedDropped_ = total;
+    return dropped;
+}
+
+// Drops are taken even with no callback set, so a listener added later is not
+// told about messages that arrived before it.
 void RemoteDataTrackWrap::onMessage(const std::string& message) {
+    uint64_t dropped = takeDroppedCount();
     if (messageCallback_.IsEmpty()) return;
-    Napi::HandleScope scope(messageCallback_.Env());
-    messageCallback_.Call({Napi::String::New(messageCallback_.Env(), message)});
+    Napi::Env env = messageCallback_.Env();
+    Napi::HandleScope scope(env);
+    messageCallback_.Call({Napi::String::New(env, message),
+                           Napi::Number::New(env, static_cast<double>(dropped))});
 }
 
 void RemoteDataTrackWrap::onBufferMessage(const uint8_t* data, size_t length) {
+    uint64_t dropped = takeDroppedCount();
     if (messageCallback_.IsEmpty()) return;
     Napi::Env env = messageCallback_.Env();
     Napi::HandleScope scope(env);
     auto buffer = Napi::Buffer<uint8_t>::Copy(env, data, length);
-    messageCallback_.Call({buffer});
+    messageCallback_.Call({buffer, Napi::Number::New(env, static_cast<double>(dropped))});
 }
 
 Napi::Value RemoteDataTrackWrap::GetKind(const Napi::CallbackInfo& info) {
@@ -292,12 +310,20 @@ Napi::Value RemoteDataTrackWrap::OnMessage(const Napi::CallbackInfo& info) {
 
     messageCallback_.Reset();
     messageCallback_ = Napi::Persistent(info[0].As<Napi::Function>());
+    if (!bound_ && observer_) {
+        observer_->bind(this, asyncContext_.get(), alive_);
+        bound_ = true;
+    }
 
     return env.Undefined();
 }
 
 Napi::Value RemoteDataTrackWrap::RemoveMessageCallback(const Napi::CallbackInfo& info) {
     messageCallback_.Reset();
+    if (bound_) {
+        observer_->unbind(this);
+        bound_ = false;
+    }
     return info.Env().Undefined();
 }
 

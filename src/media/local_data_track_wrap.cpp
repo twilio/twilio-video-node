@@ -87,8 +87,9 @@ Napi::Object LocalDataTrackWrap::NewInstance(Napi::Env env,
 
     // Observe send completions so send() can report the outcome. Without this
     // an oversize or undeliverable message is a silent no-op.
-    wrap->asyncContext_ = std::make_unique<AsyncContext>(env, 0 /* unbounded: send
-        results are small and must not be dropped */);
+    // Unbounded: it holds one result per send() still outstanding, and a dropped
+    // result would leave its promise pending.
+    wrap->asyncContext_ = std::make_unique<AsyncContext>(env, 0);
     wrap->observer_ = std::make_shared<LocalDataTrackSendObserver>(wrap);
     track->setObserver(wrap->observer_);
 

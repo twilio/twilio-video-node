@@ -179,6 +179,8 @@ Napi::Object LocalParticipantWrap::NewInstance(Napi::Env env, std::shared_ptr<tw
     Napi::Object obj = constructor_.New({});
     LocalParticipantWrap* wrap = Napi::ObjectWrap<LocalParticipantWrap>::Unwrap(obj);
     wrap->participant_ = participant;
+    // Unbounded: publication and network quality events are paced by the
+    // server and must not be dropped.
     wrap->asyncContext_ = std::make_unique<AsyncContext>(env, 0);
     wrap->observer_ = observer ? std::move(observer) : CreateObserver(participant);
     wrap->observer_->bind(wrap, wrap->asyncContext_.get());

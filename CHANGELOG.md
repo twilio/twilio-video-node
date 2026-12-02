@@ -15,6 +15,9 @@ development only. See the [README](README.md#requirements) for details.
 - Native log output now redacts access tokens and TURN credentials.
 - The native addon is now linked with full RELRO on Linux and chained fixups on macOS, so its
   symbol bindings are read-only once it loads.
+- A `RemoteDataTrack` now queues at most 1024 incoming messages while the JavaScript event loop is
+  busy, instead of buffering without limit. When it is full the oldest message is dropped, and the
+  process emits a warning with the number dropped.
 
 ## Known Issues
 
