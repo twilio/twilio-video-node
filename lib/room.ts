@@ -258,9 +258,9 @@ export class Room extends TypedEventEmitter<RoomEvents> {
 
     this._native.setEventCallback((event: string, data?: unknown) => {
       if (event === 'connected') {
-        // Bind the local participant from a microtask. Native event queues don't
-        // run microtasks between events, so an inline bind could replay a
-        // connect-time publication failure before `await connect()` resumes.
+        // Bind the local participant from a microtask, once onConnected() below
+        // has resolved connect(). It replays a connect-time publication failure
+        // from its own native queue, after `await connect()` resumes.
         queueMicrotask(() => {
           // Undefined once the Room is disposed.
           if (!this._native.localParticipant) return;

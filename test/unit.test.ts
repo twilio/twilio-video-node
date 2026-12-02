@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import {
   getVersion,
   setLogLevel,
@@ -1313,6 +1314,67 @@ describe('Data Track send without a Room', () => {
     expect(after).toMatchObject({ done: true, value: { ok: false } });
     expect(after.value?.error).toMatch(/not published/);
     room.dispose();
+  });
+});
+
+describe('native dispatch', () => {
+  const dist = new URL('../dist/index.mjs', import.meta.url).href;
+
+  // Runs in its own process: any other callback, such as the test runner's
+  // own traffic, would run the pending promise reactions and hide a stall.
+  // The script prints one line and exits, or prints 'timeout' after 1 s.
+  function runScript(body: string) {
+    const script = `
+      const { createLocalDataTrack } = await import(${JSON.stringify(dist)});
+      setTimeout(() => {
+        console.log('timeout');
+        process.exit(0);
+      }, 1000);
+      ${body}
+    `;
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      timeout: 10_000,
+    });
+    return { stdout: result.stdout.trim(), stderr: result.stderr };
+  }
+
+  it('settles a promise without waiting for another callback', () => {
+    const { stdout, stderr } = runScript(`
+      const track = createLocalDataTrack('dispatch');
+      track._attachRoom();
+      track.send('hello').then(() => {
+        console.log('settled');
+        process.exit(0);
+      });
+      track._detachRoom();
+      // Settles the send from a native callback, as a Room teardown does.
+      track._settlePendingIfUnpublished('teardown');
+    `);
+    expect(stdout, stderr).toBe('settled');
+  });
+
+  it('runs promise reactions before the next queued native callback', () => {
+    const { stdout, stderr } = runScript(`
+      const track = createLocalDataTrack('dispatch');
+      track._attachRoom();
+      const first = track.send('first');
+      track._detachRoom();
+      // Two calls in one turn queue two native callbacks for the same drain.
+      track._settlePendingIfUnpublished('teardown');
+      track._settlePendingIfUnpublished('teardown');
+      // Only the second callback can settle a send made in this reaction.
+      first.then(() => {
+        track._attachRoom();
+        const second = track.send('second');
+        track._detachRoom();
+        second.then(() => {
+          console.log('settled');
+          process.exit(0);
+        });
+      });
+    `);
+    expect(stdout, stderr).toBe('settled');
   });
 });
 
