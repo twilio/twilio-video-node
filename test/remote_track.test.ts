@@ -75,9 +75,9 @@ function fakeNativeData(sid = 'MT-data') {
     maxRetransmits: null,
     reliable: true,
     ordered: true,
-    emit: undefined as ((d: string | Buffer) => void) | undefined,
+    emit: undefined as ((d: string | Buffer, dropped?: number) => void) | undefined,
     removed: 0,
-    onMessage(cb: (d: string | Buffer) => void) {
+    onMessage(cb: (d: string | Buffer, dropped?: number) => void) {
       native.emit = cb;
     },
     removeMessageCallback() {
@@ -466,6 +466,69 @@ describe('RemoteDataTrack', () => {
     const track = new RemoteDataTrack(native as never);
     track.on('message', () => {});
     expect(() => track._end()).not.toThrow();
+  });
+});
+
+describe('RemoteDataTrack dropped-message warning', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function droppedCounts(warn: ReturnType<typeof vi.spyOn>): number[] {
+    return warn.mock.calls.map((call: unknown[]) => {
+      const [message, options] = call;
+      expect(options).toEqual({
+        type: 'TwilioVideoWarning',
+        code: 'TWILIO_VIDEO_DATA_TRACK_MESSAGES_DROPPED',
+      });
+      expect(String(message)).toContain('MT-data');
+      return Number(/\b(\d+)\b/.exec(String(message))?.[1]);
+    });
+  }
+
+  it('reports the drops of each 500 ms window in one warning', () => {
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const native = fakeNativeData();
+    const track = new RemoteDataTrack(native as never);
+    track.on('message', () => {});
+
+    native.emit?.('a', 3);
+    vi.advanceTimersByTime(100);
+    native.emit?.('b', 2);
+    vi.advanceTimersByTime(399);
+    expect(warn).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(droppedCounts(warn)).toEqual([5]);
+
+    native.emit?.('c', 4);
+    vi.advanceTimersByTime(500);
+    expect(droppedCounts(warn)).toEqual([5, 4]);
+  });
+
+  it('does not warn when nothing was dropped', () => {
+    const warn = vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const native = fakeNativeData();
+    const track = new RemoteDataTrack(native as never);
+    track.on('message', () => {});
+
+    native.emit?.('a', 0);
+    vi.advanceTimersByTime(1000);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('still delivers the message that reports drops', () => {
+    vi.spyOn(process, 'emitWarning').mockImplementation(() => {});
+    const native = fakeNativeData();
+    const track = new RemoteDataTrack(native as never);
+    const seen: unknown[] = [];
+    track.on('message', d => seen.push(d));
+
+    native.emit?.('newest', 7);
+    expect(seen).toEqual(['newest']);
   });
 });
 

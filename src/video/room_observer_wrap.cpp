@@ -9,7 +9,8 @@ namespace twilio_video_node {
 RoomObserverWrap::RoomObserverWrap(Napi::Env env, RoomWrap* roomWrap)
     : roomWrap_(roomWrap)
     , asyncContext_(std::make_unique<AsyncContext>(env, 0)) {
-    // queue depth 0 = unlimited for events (events must not be dropped)
+    // Unbounded: Room state events are paced by the server and must not be
+    // dropped.
 }
 
 void RoomObserverWrap::ref() {

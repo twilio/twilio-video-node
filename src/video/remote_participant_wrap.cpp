@@ -373,6 +373,8 @@ Napi::Object RemoteParticipantWrap::NewInstance(Napi::Env env, std::shared_ptr<t
     Napi::Object obj = constructor_.New({});
     RemoteParticipantWrap* wrap = Napi::ObjectWrap<RemoteParticipantWrap>::Unwrap(obj);
     wrap->participant_ = participant;
+    // Unbounded: track and network quality events are paced by the server and
+    // must not be dropped.
     wrap->asyncContext_ = std::make_unique<AsyncContext>(env, 0);
     wrap->observer_ = observer ? std::move(observer) : CreateObserver(participant);
     wrap->ownsObserverBinding_ = wrap->observer_->bind(wrap, wrap->asyncContext_.get(), wrap->alive_);

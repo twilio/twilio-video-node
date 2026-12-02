@@ -669,8 +669,11 @@ export interface NativeRemoteDataTrack {
   readonly reliable: boolean;
   /** Whether the publisher sends messages in order. */
   readonly ordered: boolean;
-  /** Register the message callback, replacing any previous one. */
-  onMessage(callback: (data: string | Buffer) => void): void;
+  /**
+   * Register the message callback, replacing any previous one. `dropped` counts
+   * messages the native queue discarded since the previous call.
+   */
+  onMessage(callback: (data: string | Buffer, dropped: number) => void): void;
   /** Remove the message callback so messages stop being delivered. Pair with `onMessage` to release the listener. */
   removeMessageCallback(): void;
 }
