@@ -203,6 +203,12 @@ export class TrackNameCharsInvalidError extends defineError(
   53303,
   'Track name contains invalid characters',
 ) {}
+/** A different track is already published under this name. Code `53304`. */
+export class TrackNameIsDuplicatedError extends defineError(
+  'TrackNameIsDuplicatedError',
+  53304,
+  'Track name is duplicated',
+) {}
 
 // --- Media (534xx) ---
 
@@ -313,6 +319,13 @@ export class RoomConnectTimeoutError extends defineError(
   'Timed out connecting to the Room',
 ) {}
 
+/** The media engine could not be created, so {@link connect} could not start. */
+export class MediaEngineLoadError extends defineError(
+  'MediaEngineLoadError',
+  SDK_LOCAL_CODE,
+  'Failed to create the media engine',
+) {}
+
 /** A `LocalDataTrack.send()` message could not be delivered. */
 export class DataTrackSendError extends defineError(
   'DataTrackSendError',
@@ -343,6 +356,7 @@ for (const cls of [
   TrackNameInvalidError,
   TrackNameTooLongError,
   TrackNameCharsInvalidError,
+  TrackNameIsDuplicatedError,
   MediaClientLocalDescFailedError,
   MediaServerLocalDescFailedError,
   MediaClientRemoteDescFailedError,

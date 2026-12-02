@@ -21,10 +21,12 @@
 import fs from 'node:fs';
 import { Room } from './room.js';
 import { MAX_QUEUE_CEILING } from './frame_stream.js';
-import { H264LibraryLoadError, RoomConnectTimeoutError } from './errors.js';
+import { H264LibraryLoadError, MediaEngineLoadError, RoomConnectTimeoutError } from './errors.js';
+import { trackNameIsDuplicated } from './local_participant.js';
 import { addon, SDK_VERSION } from './native.js';
 import type {
   NativeMediaFactory,
+  NativeRoom,
   ConnectOptions,
   EnableH264Options,
   CreateLocalVideoTrackOptions,
@@ -148,6 +150,7 @@ export {
   TrackNameInvalidError,
   TrackNameTooLongError,
   TrackNameCharsInvalidError,
+  TrackNameIsDuplicatedError,
   // Media
   MediaClientLocalDescFailedError,
   MediaServerLocalDescFailedError,
@@ -161,6 +164,7 @@ export {
   RoomConnectTimeoutError,
   DataTrackSendError,
   H264LibraryLoadError,
+  MediaEngineLoadError,
   twilioErrorFromCode,
 } from './errors.js';
 export type { TwilioErrorClass } from './errors.js';
@@ -208,6 +212,11 @@ function getDefaultMediaFactory(): NativeMediaFactory {
  * @throws {TypeError} (as a rejection) If `options.preferredVideoCodecs` includes `H264` and
  *   {@link enableH264} hasn't succeeded.
  * @throws {RangeError} (as a rejection) If `options.networkQuality` verbosities are out of range.
+ * @throws {TrackNameIsDuplicatedError} (as a rejection) If two different tracks in `options`
+ *   share a name.
+ * @throws {TypeError} (as a rejection) If `videoEncodingMode` is `'auto'` and
+ *   `preferredVideoCodecs` is non-empty or `encodingParameters.maxVideoBitrate` is above 0.
+ * @throws {MediaEngineLoadError} (as a rejection) If the media engine can't be created.
  *
  * @example
  * const audioTrack = createLocalAudioTrack('mic');
@@ -261,6 +270,28 @@ export function connect(token: string, options: ConnectOptions = {}): Promise<Ro
   };
   internalOpts.platformInfo = platformInfo;
 
+  const duplicate = findDuplicateTrackName(options);
+  if (duplicate !== undefined) {
+    return Promise.reject(trackNameIsDuplicated(duplicate));
+  }
+  // rtc-cpp rejects these combinations with a plain Error.
+  if (options.videoEncodingMode === 'auto') {
+    if (Array.isArray(options.preferredVideoCodecs) && options.preferredVideoCodecs.length > 0) {
+      return Promise.reject(
+        new TypeError("preferredVideoCodecs must be empty when videoEncodingMode is 'auto'"),
+      );
+    }
+    // A maxVideoBitrate that isn't a safe integer keeps the native RangeError.
+    const maxVideoBitrate = options.encodingParameters?.maxVideoBitrate;
+    if (Number.isSafeInteger(maxVideoBitrate) && (maxVideoBitrate as number) > 0) {
+      return Promise.reject(
+        new TypeError(
+          "encodingParameters.maxVideoBitrate must be 0 or unset when videoEncodingMode is 'auto'",
+        ),
+      );
+    }
+  }
+
   // Checked before the media factory exists, so this refusal doesn't stop a
   // later enableH264() from taking effect.
   if (
@@ -273,7 +304,16 @@ export function connect(token: string, options: ConnectOptions = {}): Promise<Ro
   internalOpts.mediaFactory = getDefaultMediaFactory();
 
   return new Promise((resolve, reject) => {
-    const nativeRoom = addon.connect(token, internalOpts);
+    let nativeRoom: NativeRoom;
+    try {
+      nativeRoom = addon.connect(token, internalOpts);
+    } catch (err) {
+      // The native layer marks a media engine it couldn't create with code 0.
+      if ((err as { code?: unknown }).code === 0) {
+        throw new MediaEngineLoadError((err as Error).message);
+      }
+      throw err;
+    }
     const seededTracks = [
       ...(options.videoTracks ?? []),
       ...(options.audioTracks ?? []),
@@ -307,7 +347,7 @@ export function connect(token: string, options: ConnectOptions = {}): Promise<Ro
       settled = true;
       clearTimer();
       room?.dispose();
-      reject(error || new Error('Connection failed'));
+      reject(error);
     };
 
     room = new Room(nativeRoom, seededTracks, () => {
@@ -362,6 +402,25 @@ export function connect(token: string, options: ConnectOptions = {}): Promise<Ro
       timer.unref?.();
     }
   });
+}
+
+/**
+ * The first name shared by two different track instances across the connect()
+ * track lists. Non-array lists and non-object entries are left to the native
+ * layer's TypeError.
+ */
+function findDuplicateTrackName(options: ConnectOptions): string | undefined {
+  const byName = new Map<unknown, unknown>();
+  for (const tracks of [options.videoTracks, options.audioTracks, options.dataTracks]) {
+    if (!Array.isArray(tracks)) continue;
+    for (const track of tracks) {
+      if (typeof track !== 'object' || track === null) continue;
+      const existing = byName.get(track.name);
+      if (existing !== undefined && existing !== track) return track.name;
+      byName.set(track.name, track);
+    }
+  }
+  return undefined;
 }
 
 function resolveName(options: unknown, methodName: string): string | undefined {
@@ -541,7 +600,7 @@ export function createLocalAudioTrack(
  * @returns The created {@link LocalDataTrack}.
  * @throws {TypeError} If `options` is not a string or object, if `name` is not a non-empty string,
  * or if `ordered` is not a boolean.
- * @throws {Error} If both `maxRetransmits` and `maxPacketLifeTime` are set.
+ * @throws {TypeError} If both `maxRetransmits` and `maxPacketLifeTime` are set.
  * @throws {RangeError} If either `maxRetransmits` or `maxPacketLifeTime` is not an integer in [0, 65535].
  *
  * @example
@@ -561,7 +620,7 @@ export function createLocalDataTrack(options: LocalDataTrackOptions | string = {
     throw new TypeError('ordered must be a boolean');
   }
   if (opts.maxRetransmits != null && opts.maxPacketLifeTime != null) {
-    throw new Error('maxRetransmits and maxPacketLifeTime are mutually exclusive');
+    throw new TypeError('maxRetransmits and maxPacketLifeTime are mutually exclusive');
   }
   for (const key of ['maxRetransmits', 'maxPacketLifeTime'] as const) {
     const value = opts[key];
@@ -667,6 +726,8 @@ export const ErrorCode = Object.freeze({
   TRACK_NAME_TOO_LONG: 53302,
   /** The track's name contains characters that are not allowed. */
   TRACK_NAME_CHARS_INVALID: 53303,
+  /** A different track is already published under this name. */
+  TRACK_NAME_IS_DUPLICATED: 53304,
   /** The client could not create or apply its local media description. */
   MEDIA_CLIENT_LOCAL_DESC_FAILED: 53400,
   /** The server could not create or apply its local media description. */

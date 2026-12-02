@@ -21,6 +21,8 @@ import {
   RemoteVideoTrackPublication,
   Room,
   ErrorCode,
+  TrackNameIsDuplicatedError,
+  MediaEngineLoadError,
 } from '../lib/index.js';
 import type { ConnectOptions, BandwidthProfileMode, LocalTrack } from '../lib/index.js';
 
@@ -475,9 +477,9 @@ describe('Data Track', () => {
     expect(track.reliable).toBe(true);
   });
 
-  it('throws when both maxRetransmits and maxPacketLifeTime are set', () => {
+  it('throws TypeError when both maxRetransmits and maxPacketLifeTime are set', () => {
     expect(() => createLocalDataTrack({ maxRetransmits: 3, maxPacketLifeTime: 1000 })).toThrow(
-      'maxRetransmits and maxPacketLifeTime are mutually exclusive',
+      new TypeError('maxRetransmits and maxPacketLifeTime are mutually exclusive'),
     );
   });
 
@@ -863,6 +865,93 @@ describe('connect() platform identity', () => {
       code: 53126,
       message: 'Legacy room type no longer supported',
     });
+  });
+});
+
+describe('connect() refusals before the native layer', () => {
+  // Settles a connect whose native call the spy accepted.
+  async function fail(pending: Promise<Room>, native: ReturnType<typeof fakeConnectingRoom>) {
+    native.emit('connectFailure', { code: 53000 });
+    await expect(pending).rejects.toBeInstanceOf(SignalingConnectionError);
+  }
+
+  it('rejects two different tracks sharing a name with TrackNameIsDuplicatedError', async () => {
+    const nativeConnect = vi.spyOn(addon, 'connect').mockReturnValue(fakeConnectingRoom());
+    const pending = connect('not-a-real-token', {
+      videoTracks: [createLocalVideoTrack('cam')],
+      audioTracks: [createLocalAudioTrack('cam')],
+    });
+    expect(nativeConnect).not.toHaveBeenCalled();
+    await expect(pending).rejects.toThrow(
+      new TrackNameIsDuplicatedError(
+        'A different track named "cam" is already published. Track names must be unique.',
+      ),
+    );
+  });
+
+  it('accepts the same track instance passed twice', async () => {
+    const native = fakeConnectingRoom();
+    const nativeConnect = vi.spyOn(addon, 'connect').mockReturnValue(native);
+    const track = createLocalVideoTrack('cam');
+    const pending = connect('not-a-real-token', { videoTracks: [track, track] });
+    expect(nativeConnect).toHaveBeenCalledOnce();
+    await fail(pending, native);
+  });
+
+  it.each([
+    [
+      { preferredVideoCodecs: ['VP8'] },
+      "preferredVideoCodecs must be empty when videoEncodingMode is 'auto'",
+    ],
+    [
+      { encodingParameters: { maxVideoBitrate: 1000 } },
+      "encodingParameters.maxVideoBitrate must be 0 or unset when videoEncodingMode is 'auto'",
+    ],
+  ] as const)('rejects %o in auto mode with TypeError', async (extra, message) => {
+    const nativeConnect = vi.spyOn(addon, 'connect').mockReturnValue(fakeConnectingRoom());
+    const pending = connect('not-a-real-token', { videoEncodingMode: 'auto', ...extra } as never);
+    expect(nativeConnect).not.toHaveBeenCalled();
+    await expect(pending).rejects.toThrow(new TypeError(message));
+  });
+
+  it.each([
+    { videoEncodingMode: 'auto', preferredVideoCodecs: [] },
+    { videoEncodingMode: 'auto', encodingParameters: { maxVideoBitrate: 0 } },
+    { preferredVideoCodecs: ['VP8'] },
+    { encodingParameters: { maxVideoBitrate: 1000 } },
+  ] as const)('passes %o to the native layer', async options => {
+    const native = fakeConnectingRoom();
+    const nativeConnect = vi.spyOn(addon, 'connect').mockReturnValue(native);
+    const pending = connect('not-a-real-token', options as never);
+    expect(nativeConnect).toHaveBeenCalledOnce();
+    await fail(pending, native);
+  });
+
+  // The native layer rejects these before it starts signaling.
+  it.each([-1, 1e300])('keeps the RangeError for maxVideoBitrate %s in auto mode', async bad => {
+    await expect(
+      connect('not-a-real-token', {
+        videoEncodingMode: 'auto',
+        encodingParameters: { maxVideoBitrate: bad },
+      }),
+    ).rejects.toThrow(RangeError);
+  });
+
+  it('rejects with MediaEngineLoadError when the native layer reports code 0', async () => {
+    vi.spyOn(addon, 'connect').mockImplementation(() => {
+      throw Object.assign(new Error('engine text'), { code: 0 });
+    });
+    await expect(connect('not-a-real-token')).rejects.toThrow(
+      new MediaEngineLoadError('engine text'),
+    );
+  });
+
+  it('passes any other native connect error through unchanged', async () => {
+    const thrown = new TypeError('videoTracks must be an array');
+    vi.spyOn(addon, 'connect').mockImplementation(() => {
+      throw thrown;
+    });
+    await expect(connect('not-a-real-token')).rejects.toBe(thrown);
   });
 });
 

@@ -3,6 +3,19 @@ development only. See the [README](README.md#requirements) for details.
 
 # 1.0.0-rc.5 (In Progress)
 
+## Breaking Changes
+
+- A track name already in use now throws `TrackNameIsDuplicatedError`
+  (`ErrorCode.TRACK_NAME_IS_DUPLICATED`, 53304) instead of `Error` from `publishTrack()` and
+  `publishTracks()`. For tracks passed to `connect()`, `connect()` now rejects with it; before,
+  `connect()` resolved and reading `room.localParticipant` threw.
+- `connect()` rejects with `TypeError` instead of `Error` when `videoEncodingMode: 'auto'` is
+  combined with a non-empty `preferredVideoCodecs` or a positive
+  `encodingParameters.maxVideoBitrate`, and with the new `MediaEngineLoadError` instead of `Error`
+  when the media engine can't be created.
+- `createLocalDataTrack()` throws `TypeError` instead of `Error` when both `maxRetransmits` and
+  `maxPacketLifeTime` are set.
+
 ## Features
 
 - `connect()` now rejects with `RoomLegacyRoomTypeDeprecatedError`
@@ -12,6 +25,8 @@ development only. See the [README](README.md#requirements) for details.
 ## Bug Fixes
 
 - Updated the bundled Twilio Video SDK for C++ to 7.2.4, which includes a WebRTC security fix.
+- `LocalParticipant.setEncodingParameters()` with `maxVideoBitrate` on a Room connected with
+  `videoEncodingMode: 'auto'` now throws `TypeError` instead of terminating the process.
 - Native log output now redacts access tokens and TURN credentials.
 - The native addon is now linked with full RELRO on Linux and chained fixups on macOS, so its
   symbol bindings are read-only once it loads.

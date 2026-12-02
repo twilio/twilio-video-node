@@ -14,7 +14,7 @@ import {
 } from '../lib/track_publication.js';
 import { RemoteVideoTrack } from '../lib/remote_track.js';
 import { TrackRegistry } from '../lib/track_registry.js';
-import { TwilioError } from '../lib/errors.js';
+import { TwilioError, TrackNameIsDuplicatedError } from '../lib/errors.js';
 import type { LocalTrack } from '../lib/track_publication.js';
 import type {
   NativeLocalParticipant,
@@ -211,7 +211,19 @@ describe('LocalParticipant', () => {
   it('rejects a second, different track published under the same name', () => {
     const p = new LocalParticipant(fakeNativeLocal());
     p.publishTrack(localTrack('cam'));
-    expect(() => p.publishTrack(localTrack('cam'))).toThrow(/must be unique/);
+    expect(() => p.publishTrack(localTrack('cam'))).toThrow(
+      new TrackNameIsDuplicatedError(
+        'A different track named "cam" is already published. Track names must be unique.',
+      ),
+    );
+  });
+
+  it('publishTracks rejects a different track under a name already published', () => {
+    const p = new LocalParticipant(fakeNativeLocal());
+    p.publishTrack(localTrack('cam'));
+    expect(() => p.publishTracks([localTrack('mic', 'audio'), localTrack('cam')])).toThrow(
+      TrackNameIsDuplicatedError,
+    );
   });
 
   it('allows re-publishing the same track instance', () => {

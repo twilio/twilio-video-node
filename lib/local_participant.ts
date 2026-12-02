@@ -10,7 +10,12 @@ import type {
   Participant,
   Track,
 } from './types.js';
-import { TwilioError, MediaNoSupportedCodecError, liftTwilioError } from './errors.js';
+import {
+  TwilioError,
+  MediaNoSupportedCodecError,
+  TrackNameIsDuplicatedError,
+  liftTwilioError,
+} from './errors.js';
 import { TypedEventEmitter } from './typed_emitter.js';
 import {
   LocalVideoTrackPublication,
@@ -19,6 +24,13 @@ import {
   type LocalTrackPublication,
   type LocalTrack,
 } from './track_publication.js';
+
+/** @internal The error for a second, different track under a name already in use. */
+export function trackNameIsDuplicated(name: string): TrackNameIsDuplicatedError {
+  return new TrackNameIsDuplicatedError(
+    `A different track named "${name}" is already published. Track names must be unique.`,
+  );
+}
 
 /**
  * @internal A Room's data tracks, each mapped to whether it is still published
@@ -112,7 +124,6 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
     // Seed before setEventCallback wires up so a synchronously-delivered
     // native event resolves against a fully-populated publication map.
     for (const track of seededTracks) {
-      this._assertUniqueName(track);
       this._publishedTracks.set(track.name, track);
     }
     if (!seededTracks.some(track => track.kind === 'audio')) {
@@ -232,7 +243,8 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
    * failure, `trackPublicationFailed`.
    *
    * @returns `true` if the native publish was accepted, `false` otherwise.
-   * @throws {Error} If a different track instance is already published under the same name.
+   * @throws {TrackNameIsDuplicatedError} If a different track instance is already published under
+   *   the same name.
    */
   publishTrack(track: LocalVideoTrack | LocalAudioTrack | LocalDataTrack): boolean {
     this._assertUniqueName(track as LocalTrack);
@@ -261,14 +273,13 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
 
   /**
    * Guards the name-keying of `_publishedTracks`.
-   * @throws {Error} If a different track instance is already published under `track.name`.
+   * @throws {TrackNameIsDuplicatedError} If a different track instance is already published under
+   *   `track.name`.
    */
   private _assertUniqueName(track: LocalTrack): void {
     const existing = this._publishedTracks.get(track.name);
     if (existing && existing !== track) {
-      throw new Error(
-        `A different track named "${track.name}" is already published. Track names must be unique.`,
-      );
+      throw trackNameIsDuplicated(track.name);
     }
   }
 
@@ -311,7 +322,8 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
    * so tracks before the failing one may already be published.
    *
    * @returns The per-track results, index-aligned with `tracks`.
-   * @throws {Error} If a different track instance is already published under the same name.
+   * @throws {TrackNameIsDuplicatedError} If a different track instance is already published under
+   *   the same name.
    */
   publishTracks(tracks: (LocalVideoTrack | LocalAudioTrack | LocalDataTrack)[]): boolean[] {
     return tracks.map(t => this.publishTrack(t));
@@ -329,6 +341,9 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
   /**
    * Set the maximum send bitrates for published audio and video. Applies to all
    * current and future published tracks; omitted fields keep their current limit.
+   *
+   * @throws {TypeError} If `maxVideoBitrate` is above 0 and the Room was connected with
+   *   `videoEncodingMode: 'auto'`.
    */
   setEncodingParameters(params?: EncodingParameters): void {
     this._native.setEncodingParameters(params);

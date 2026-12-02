@@ -264,12 +264,7 @@ export class Room extends TypedEventEmitter<RoomEvents> {
         queueMicrotask(() => {
           // Undefined once the Room is disposed.
           if (!this._native.localParticipant) return;
-          try {
-            void this.localParticipant;
-          } catch {
-            // Duplicate track names passed to connect(). The caller's own read
-            // of localParticipant throws the same error.
-          }
+          void this.localParticipant;
         });
         this._seedExistingParticipants();
         onConnected?.();

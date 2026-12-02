@@ -23,6 +23,7 @@ import {
   TrackNameInvalidError,
   TrackNameTooLongError,
   TrackNameCharsInvalidError,
+  TrackNameIsDuplicatedError,
   MediaClientLocalDescFailedError,
   MediaServerLocalDescFailedError,
   MediaClientRemoteDescFailedError,
@@ -34,6 +35,7 @@ import {
   UnsupportedPlatformError,
   RoomConnectTimeoutError,
   DataTrackSendError,
+  MediaEngineLoadError,
   twilioErrorFromCode,
   liftTwilioError,
 } from '../lib/errors.js';
@@ -69,6 +71,7 @@ const CODED = [
   [TrackNameInvalidError, 53301],
   [TrackNameTooLongError, 53302],
   [TrackNameCharsInvalidError, 53303],
+  [TrackNameIsDuplicatedError, 53304],
   [MediaClientLocalDescFailedError, 53400],
   [MediaServerLocalDescFailedError, 53401],
   [MediaClientRemoteDescFailedError, 53402],
@@ -155,6 +158,7 @@ describe('SDK-local errors', () => {
     ['UnsupportedPlatformError', UnsupportedPlatformError],
     ['RoomConnectTimeoutError', RoomConnectTimeoutError],
     ['DataTrackSendError', DataTrackSendError],
+    ['MediaEngineLoadError', MediaEngineLoadError],
     ['H264LibraryLoadError', H264LibraryLoadError],
   ] as const)('%s carries the SDK-local code', (name, Cls) => {
     const err = new Cls();

@@ -391,7 +391,12 @@ Napi::Value LocalParticipantWrap::SetEncodingParameters(const Napi::CallbackInfo
         }
     }
 
-    participant_->setEncodingParameters(params);
+    try {
+        participant_->setEncodingParameters(params);
+    } catch (const std::exception& e) {
+        // rtc-cpp refuses maxVideoBitrate on a Room connected with videoEncodingMode 'auto'.
+        Napi::TypeError::New(env, e.what()).ThrowAsJavaScriptException();
+    }
     return env.Undefined();
 }
 

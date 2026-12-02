@@ -224,17 +224,6 @@ describe('Room lifecycle events', () => {
       nativeLocal(native).emit('trackPublicationFailed', { code: 53404, trackName: 'cam' });
       expect(() => room.localParticipant.publishTrack(seeded())).not.toThrow();
     });
-
-    // An error escaping the bind at connect would be uncaught, which vitest
-    // reports as an unhandled error that fails the run.
-    it('reports duplicate names passed to connect() only when the caller reads localParticipant', async () => {
-      const native = fakeRoom();
-      const room = new Room(native, [seeded(), seeded()]);
-
-      native.emit('connected');
-      await Promise.resolve();
-      expect(() => room.localParticipant).toThrow(/already published/);
-    });
   });
 
   it('lifts a connectFailure payload into a TwilioError', () => {
