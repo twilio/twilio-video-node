@@ -278,7 +278,7 @@ static bool parseConnectOptions(Napi::Env env, const Napi::Object& opts,
                     Napi::RangeError::New(env, "bandwidthProfile.video.maxSubscriptionBitrate must be a non-negative integer <= Number.MAX_SAFE_INTEGER").ThrowAsJavaScriptException();
                     return false;
                 }
-                vBuilder.setMaxSubscriptionBitrate(static_cast<uint64_t>(d));
+                vBuilder.setMaxSubscriptionBitrate(BpsToKbps(static_cast<uint64_t>(d)));
             }
             std::string trackSwitchOffMode = readEnum("trackSwitchOffMode", &ok);
             if (!ok) return false;

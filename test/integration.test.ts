@@ -1950,6 +1950,170 @@ describe('Error paths', () => {
   );
 });
 
+describe('Encoding bitrate limits', () => {
+  // Random 8x8 gray blocks in every frame, so the encoder wants several Mbps without a cap. Pixel
+  // noise also does, but the encoder then holds the cap by dropping most frames, and the measured
+  // rate swings too far for a tight bound.
+  function blockFrame(width: number, height: number) {
+    const frame = generateI420Frame(width, height);
+    const columns = width / 8;
+    const shades = crypto.randomBytes(columns * (height / 8));
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        frame.y.data[y * width + x] = shades[Math.floor(y / 8) * columns + Math.floor(x / 8)];
+      }
+    }
+    return frame;
+  }
+
+  it('caps outbound video near a maxVideoBitrate of 500_000', async () => {
+    const roomName = uniqueRoom();
+    const videoTrack = createLocalVideoTrack('capped-cam');
+    const conn = await connectToRoom('alice', roomName, {
+      videoTracks: [videoTrack],
+      encodingParameters: { maxVideoBitrate: 500_000 },
+    });
+    const frames = Array.from({ length: 8 }, () => blockFrame(640, 480));
+    let next = 0;
+    const pushInterval = setInterval(() => videoTrack.write(frames[next++ % frames.length]), 33);
+
+    const sample = async () => {
+      const reports = await conn.room.getStats();
+      const bytes = reports
+        .flatMap(report => report.localVideoTrackStats)
+        .reduce((sum, stats) => sum + stats.bytesSent, 0);
+      return { bytes, at: performance.now() };
+    };
+
+    try {
+      // Bandwidth estimation starts near 300 kbps; give it time to climb past the cap.
+      await sleep(10_000);
+      const first = await sample();
+      await sleep(10_000);
+      const last = await sample();
+      const bps = ((last.bytes - first.bytes) * 8 * 1000) / (last.at - first.at);
+      const kbps = `${Math.round(bps / 1000)} kbps`;
+      expect(bps, kbps).toBeGreaterThan(250_000);
+      expect(bps, kbps).toBeLessThan(650_000);
+    } finally {
+      clearInterval(pushInterval);
+      await conn.cleanup();
+    }
+  }, 45_000);
+
+  // rtc-cpp writes its log to stdout, so these tests run the Room in a child process and read the
+  // limits it logs. `body` runs with `sdk`, `room` and `sleep` in scope; `connectOptions` is a
+  // JS object literal. Returns the child's stdout.
+  async function runRoomInChild(logLevel: string, connectOptions: string, body: string) {
+    const roomName = uniqueRoom();
+    const script = `
+      const sdk = require('./dist/index.cjs');
+      const guard = setTimeout(() => {
+        console.error('timed out with the process still held');
+        process.exit(2);
+      }, 40000).unref();
+      const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+      (async () => {
+        sdk.setLogLevel('${logLevel}');
+        const room = await sdk.connect(process.env.TOKEN, {
+          name: process.env.ROOM,
+          ...${connectOptions},
+        });
+        ${body}
+        room.dispose();
+        clearTimeout(guard);
+      })().catch(err => {
+        console.error(err);
+        process.exit(3);
+      });
+    `;
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const child = spawn(process.execPath, ['-e', script], {
+      cwd: root,
+      env: { ...process.env, TOKEN: await generateToken('alice', roomName), ROOM: roomName },
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => (stdout += chunk));
+    child.stderr.on('data', chunk => (stderr += chunk));
+    const { code, signal } = await new Promise<{
+      code: number | null;
+      signal: NodeJS.Signals | null;
+    }>(resolve => {
+      const timer = setTimeout(() => child.kill(), 55_000);
+      // 'close', not 'exit': it fires only after stdout has been read in full.
+      child.on('close', (code, signal) => {
+        clearTimeout(timer);
+        resolve({ code, signal });
+      });
+    });
+    expect({ code, signal }, `child stderr (tail):\n${stderr.slice(-2000)}`).toEqual({
+      code: 0,
+      signal: null,
+    });
+    return stdout;
+  }
+
+  const PHASE = 'phase: setEncodingParameters';
+
+  // Distinct values of the first capture group, so a limit logged once per encoding counts once.
+  function logged(output: string, pattern: string): number[] {
+    return [...new Set([...output.matchAll(new RegExp(pattern, 'g'))].map(m => Number(m[1])))];
+  }
+
+  it('applies send limits rounded up to whole kilobits per second', async () => {
+    const stdout = await runRoomInChild(
+      'debug',
+      `{
+        audioTracks: [sdk.createLocalAudioTrack('mic')],
+        videoTracks: [sdk.createLocalVideoTrack('cam')],
+        encodingParameters: { maxAudioBitrate: 16_001, maxVideoBitrate: 999 },
+      }`,
+      `await sleep(5000);
+        console.log('${PHASE}');
+        room.localParticipant.setEncodingParameters({ maxVideoBitrate: 500_001 });
+        await sleep(5000);`,
+    );
+    const [atConnect, afterSet = ''] = stdout.split(PHASE);
+    const applied = (output: string, kind: string) =>
+      logged(output, `Applying ${kind} track max bitrate: (\\d+) bps`);
+    expect({
+      connectAudio: applied(atConnect, 'audio'),
+      connectVideo: applied(atConnect, 'video'),
+      setVideo: applied(afterSet, 'video'),
+    }).toEqual({ connectAudio: [17_000], connectVideo: [1_000], setVideo: [501_000] });
+  }, 60_000);
+
+  it('removes the video limit when maxVideoBitrate is set to null', async () => {
+    const stdout = await runRoomInChild(
+      'debug',
+      `{
+        videoTracks: [sdk.createLocalVideoTrack('cam')],
+        encodingParameters: { maxVideoBitrate: 500_000 },
+      }`,
+      `await sleep(5000);
+        console.log('${PHASE}');
+        room.localParticipant.setEncodingParameters({ maxVideoBitrate: null });
+        await sleep(5000);`,
+    );
+    const [, afterSet = ''] = stdout.split(PHASE);
+    expect({
+      removed: afterSet.includes('Removing video track max bitrate limit'),
+      applied: logged(afterSet, 'Applying video track max bitrate: (\\d+) bps'),
+    }).toEqual({ removed: true, applied: [] });
+  }, 60_000);
+
+  // rtc-cpp logs the connect message, which carries the limit in bits per second, at level 'all'.
+  it('sends maxSubscriptionBitrate rounded up to whole kilobits per second', async () => {
+    const stdout = await runRoomInChild(
+      'all',
+      `{ bandwidthProfile: { video: { maxSubscriptionBitrate: 250_001 } } }`,
+      `await sleep(3000);`,
+    );
+    expect(logged(stdout, 'max_subscription_bandwidth\\D{0,6}(\\d+)')).toEqual([251_000]);
+  }, 60_000);
+});
+
 describe('Subscription to tracks published before joining', () => {
   // The observer rtc-cpp calls is installed on the signaling thread, because
   // subscription lands about a millisecond after the participant-connected

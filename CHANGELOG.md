@@ -30,6 +30,11 @@ development only. See the [README](README.md#requirements) for details.
   `RoomConnectTimeoutError` now extend `Error` instead of `TwilioError` and have no `code`, like the
   new `MediaEngineLoadError` and `DataTrackSendError`. `SDK_LOCAL_CODE` is removed. Identify these
   errors with `instanceof`.
+- `maxAudioBitrate` and `maxVideoBitrate` (in `connect()` and
+  `LocalParticipant.setEncodingParameters()`) and `bandwidthProfile.video.maxSubscriptionBitrate`
+  are now read in bits per second, as documented, and rounded up to a multiple of 1000. Before,
+  they were read as kilobits per second, so a limit such as `500_000` had no effect. If you passed
+  kilobits per second, your limit is now 1000 times lower: multiply it by 1000.
 
 ## Features
 
