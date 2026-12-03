@@ -374,10 +374,62 @@ describe('LocalParticipant', () => {
     expect(() => p.publishTrack(localTrack('cam'))).not.toThrow();
   });
 
-  it('forwards encoding parameters', () => {
-    const native = fakeNativeLocal();
-    new LocalParticipant(native).setEncodingParameters({ maxVideoBitrate: 500_000 });
-    expect(native.encodingParams).toEqual({ maxVideoBitrate: 500_000 });
+  describe('setEncodingParameters', () => {
+    it('sends both limits, with 0 for one never set', () => {
+      const native = fakeNativeLocal();
+      new LocalParticipant(native).setEncodingParameters({ maxVideoBitrate: 500_000 });
+      expect(native.encodingParams).toEqual({ maxAudioBitrate: 0, maxVideoBitrate: 500_000 });
+    });
+
+    it('keeps the limit of an omitted field', () => {
+      const native = fakeNativeLocal();
+      const p = new LocalParticipant(native);
+      p.setEncodingParameters({ maxAudioBitrate: 32_000 });
+      p.setEncodingParameters({ maxVideoBitrate: 800_000 });
+      expect(native.encodingParams).toEqual({ maxAudioBitrate: 32_000, maxVideoBitrate: 800_000 });
+    });
+
+    it('keeps the limit of a field set to undefined', () => {
+      const native = fakeNativeLocal();
+      const p = new LocalParticipant(native);
+      p.setEncodingParameters({ maxAudioBitrate: 32_000 });
+      p.setEncodingParameters({ maxAudioBitrate: undefined, maxVideoBitrate: 1 });
+      expect(native.encodingParams).toEqual({ maxAudioBitrate: 32_000, maxVideoBitrate: 1 });
+    });
+
+    it('resets a field set to null to 0', () => {
+      const native = fakeNativeLocal();
+      const p = new LocalParticipant(native);
+      p.setEncodingParameters({ maxAudioBitrate: 32_000, maxVideoBitrate: 800_000 });
+      p.setEncodingParameters({ maxAudioBitrate: null });
+      expect(native.encodingParams).toEqual({ maxAudioBitrate: 0, maxVideoBitrate: 800_000 });
+    });
+
+    it('keeps the previous limits when the native layer rejects a call', () => {
+      const native = fakeNativeLocal({
+        setEncodingParameters(params?: unknown) {
+          if ((params as { maxVideoBitrate?: unknown }).maxVideoBitrate === -1) {
+            throw new RangeError('rejected');
+          }
+          native.encodingParams = params;
+        },
+      } as never);
+      const p = new LocalParticipant(native);
+      p.setEncodingParameters({ maxAudioBitrate: 32_000 });
+      expect(() =>
+        p.setEncodingParameters({ maxAudioBitrate: 64_000, maxVideoBitrate: -1 }),
+      ).toThrow(RangeError);
+      p.setEncodingParameters({});
+      expect(native.encodingParams).toEqual({ maxAudioBitrate: 32_000, maxVideoBitrate: 0 });
+    });
+
+    it('sends the current limits when called with no argument', () => {
+      const native = fakeNativeLocal();
+      const p = new LocalParticipant(native);
+      p.setEncodingParameters({ maxAudioBitrate: 32_000, maxVideoBitrate: 800_000 });
+      p.setEncodingParameters();
+      expect(native.encodingParams).toEqual({ maxAudioBitrate: 32_000, maxVideoBitrate: 800_000 });
+    });
   });
 
   it('dispose clears listeners and published tracks', () => {

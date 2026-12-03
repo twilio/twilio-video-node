@@ -3,6 +3,7 @@
 #include "../media/local_audio_track_wrap.h"
 #include "../media/local_data_track_wrap.h"
 #include "../common/error.h"
+#include "../common/napi_options.h"
 #include <vector>
 
 namespace twilio_video_node {
@@ -377,19 +378,15 @@ Napi::Value LocalParticipantWrap::UnpublishTrack(const Napi::CallbackInfo& info)
 
 Napi::Value LocalParticipantWrap::SetEncodingParameters(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
-    if (!participant_) return env.Undefined();
-
     twilio::media::EncodingParameters params;
 
     if (info.Length() >= 1 && info[0].IsObject()) {
         auto obj = info[0].As<Napi::Object>();
-        if (obj.Has("maxAudioBitrate")) {
-            params.max_audio_bitrate_ = obj.Get("maxAudioBitrate").As<Napi::Number>().Uint32Value();
-        }
-        if (obj.Has("maxVideoBitrate")) {
-            params.max_video_bitrate_ = obj.Get("maxVideoBitrate").As<Napi::Number>().Uint32Value();
-        }
+        if (!ReadBitrate(env, obj, "maxAudioBitrate", params.max_audio_bitrate_)) return env.Undefined();
+        if (!ReadBitrate(env, obj, "maxVideoBitrate", params.max_video_bitrate_)) return env.Undefined();
     }
+
+    if (!participant_) return env.Undefined();
 
     try {
         participant_->setEncodingParameters(params);

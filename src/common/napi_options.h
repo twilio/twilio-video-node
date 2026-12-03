@@ -25,4 +25,11 @@ bool ReadOptionalInt32(Napi::Env env, const Napi::Object& options, const char* f
 bool ReadOptionalBool(Napi::Env env, const Napi::Object& options, const char* field,
                       std::optional<bool>& out);
 
+// Reads an EncodingParameters bitrate. Absent or undefined leaves `out`
+// unchanged, and null sets it to 0, the engine's default. Another non-number
+// throws a TypeError, and a number that isn't an integer in
+// [0, Number.MAX_SAFE_INTEGER] throws a RangeError.
+bool ReadBitrate(Napi::Env env, const Napi::Object& encodingParameters, const char* field,
+                 unsigned long& out);
+
 }  // namespace twilio_video_node

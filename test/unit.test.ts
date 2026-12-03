@@ -21,6 +21,7 @@ import {
   RemoteTrackPublication,
   RemoteVideoTrackPublication,
   Room,
+  LocalParticipant,
   ErrorCode,
   TrackNameIsDuplicatedError,
   MediaEngineLoadError,
@@ -1621,6 +1622,97 @@ describe('connect() encodingParameters validation', () => {
       // @ts-expect-error testing runtime validation
       connect('fake-token', { encodingParameters: { maxAudioBitrate: 'fast' } }),
     ).rejects.toThrow(/encodingParameters\.maxAudioBitrate/);
+  });
+});
+
+describe('LocalParticipant.setEncodingParameters() bitrate validation', () => {
+  // A native participant with no Room behind it: validation runs before the
+  // call would reach the media engine.
+  const NativeCtor = (addon as unknown as { LocalParticipant: new () => NativeLocalParticipant })
+    .LocalParticipant;
+  const setEncodingError = (params: Record<string, unknown>): unknown => {
+    try {
+      new LocalParticipant(new NativeCtor()).setEncodingParameters(params as never);
+    } catch (err) {
+      return err;
+    }
+    return undefined;
+  };
+  const connectError = (params: Record<string, unknown>): Promise<unknown> =>
+    connect('fake-token', { encodingParameters: params as never }).then(
+      () => undefined,
+      err => err,
+    );
+  const shape = (err: unknown) =>
+    err instanceof Error ? { name: err.constructor.name, message: err.message } : err;
+
+  describe.each(['maxAudioBitrate', 'maxVideoBitrate'])('%s', field => {
+    it.each([['fast'], [1n], [{}]])('throws TypeError for %o, as connect() does', async value => {
+      const expected = {
+        name: 'TypeError',
+        message: `encodingParameters.${field} must be a number`,
+      };
+      expect(shape(setEncodingError({ [field]: value }))).toEqual(expected);
+      expect(shape(await connectError({ [field]: value }))).toEqual(expected);
+    });
+
+    it.each([-1, 1.5, NaN, Infinity, -Infinity, 2 ** 53])(
+      'throws RangeError for %d, as connect() does',
+      async value => {
+        const expected = {
+          name: 'RangeError',
+          message: `encodingParameters.${field} must be a non-negative integer <= Number.MAX_SAFE_INTEGER`,
+        };
+        expect(shape(setEncodingError({ [field]: value }))).toEqual(expected);
+        expect(shape(await connectError({ [field]: value }))).toEqual(expected);
+      },
+    );
+
+    it.each([0, 2 ** 32, Number.MAX_SAFE_INTEGER])('accepts %d', value => {
+      expect(setEncodingError({ [field]: value })).toBeUndefined();
+    });
+
+    // connect() checks iceOptions after encodingParameters, so rejecting on
+    // iceOptions shows the bitrate passed.
+    it.each([[null], [undefined]])('accepts %o', async value => {
+      expect(setEncodingError({ [field]: value })).toBeUndefined();
+      await expect(
+        connect('fake-token', {
+          encodingParameters: { [field]: value },
+          iceOptions: 'bad' as never,
+        }),
+      ).rejects.toThrow(new TypeError('iceOptions must be an object'));
+    });
+  });
+
+  it('keeps the limits passed to connect() for fields setEncodingParameters() omits', async () => {
+    let emitRoom!: (event: string, data?: unknown) => void;
+    const local = {
+      sent: undefined as unknown,
+      setEventCallback() {},
+      setEncodingParameters(params?: unknown) {
+        local.sent = params;
+      },
+    };
+    const nativeRoom = {
+      localParticipant: local,
+      remoteParticipants: [],
+      setEventCallback(cb: (event: string, data?: unknown) => void) {
+        emitRoom = cb;
+      },
+      dispose() {},
+    } as unknown as NativeRoom;
+    vi.spyOn(addon, 'connect').mockReturnValue(nativeRoom);
+    const encodingParameters = { maxAudioBitrate: 32_000 };
+    const pending = connect('not-a-real-token', { encodingParameters });
+    // The native layer already read 32_000; changing the caller's object before
+    // the Room connects must not move the stored limit.
+    encodingParameters.maxAudioBitrate = 64_000;
+    emitRoom('connected');
+    const room = await pending;
+    room.localParticipant.setEncodingParameters({ maxVideoBitrate: 1 });
+    expect(local.sent).toEqual({ maxAudioBitrate: 32_000, maxVideoBitrate: 1 });
+    vi.restoreAllMocks();
   });
 });
 

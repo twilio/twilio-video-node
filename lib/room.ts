@@ -5,6 +5,7 @@ import type { RemoteVideoTrack, RemoteAudioTrack, RemoteDataTrack } from './remo
 import { TrackRegistry } from './track_registry.js';
 import type { LocalTrack, RemoteTrackPublication } from './track_publication.js';
 import type {
+  EncodingParameters,
   NativeRoom,
   NativeRemoteParticipant,
   RoomState,
@@ -236,6 +237,7 @@ export class Room extends TypedEventEmitter<RoomEvents> {
   private _localParticipant: LocalParticipant | null = null;
   private _remoteParticipantCache = new Map<Participant.SID, RemoteParticipant>();
   private _seededTracks: ReadonlyArray<LocalTrack>;
+  private _encodingParameters: EncodingParameters | undefined;
   private _dataTracks: RoomDataTracks = { published: new Map(), released: false };
   // Set when the SDK disconnects on its own; the native event for a client
   // disconnect carries no error.
@@ -250,10 +252,17 @@ export class Room extends TypedEventEmitter<RoomEvents> {
     nativeRoom: NativeRoom,
     seededTracks: ReadonlyArray<LocalTrack> = [],
     onConnected?: () => void,
+    encodingParameters?: EncodingParameters,
   ) {
     super();
     this._native = nativeRoom;
     this._seededTracks = seededTracks;
+    // A copy, since the caller may change its options object after connect().
+    // Read by name, not spread: the native layer also reads inherited fields.
+    this._encodingParameters = encodingParameters && {
+      maxAudioBitrate: encodingParameters.maxAudioBitrate,
+      maxVideoBitrate: encodingParameters.maxVideoBitrate,
+    };
     for (const track of seededTracks) markPublished(this._dataTracks, track);
 
     this._native.setEventCallback((event: string, data?: unknown) => {
@@ -341,6 +350,7 @@ export class Room extends TypedEventEmitter<RoomEvents> {
           this._disconnectError = new MediaClientRemoteDescFailedError();
           this._native.disconnect();
         },
+        this._encodingParameters,
       );
     }
     return this._localParticipant;

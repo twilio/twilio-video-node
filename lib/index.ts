@@ -353,13 +353,18 @@ export function connect(token: string, options: ConnectOptions = {}): Promise<Ro
       reject(error);
     };
 
-    room = new Room(nativeRoom, seededTracks, () => {
-      if (settled) return;
-      settled = true;
-      clearTimer();
-      room?.removeListener('connectFailure', onFailure);
-      resolve(room as Room);
-    });
+    room = new Room(
+      nativeRoom,
+      seededTracks,
+      () => {
+        if (settled) return;
+        settled = true;
+        clearTimer();
+        room?.removeListener('connectFailure', onFailure);
+        resolve(room as Room);
+      },
+      options.encodingParameters,
+    );
 
     room.once('connectFailure', onFailure);
 

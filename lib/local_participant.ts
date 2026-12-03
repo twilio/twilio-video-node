@@ -109,6 +109,8 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
   // TODO(VBLOCKS-7766, lrivas): remove once rtc-cpp can apply that answer.
   private _firstVideoWithoutAudio: LocalTrack | null = null;
   private _onNoMediaConnection: () => void;
+  // The limits last accepted by the native layer, which replaces both on every call.
+  private _encodingParameters: { maxAudioBitrate: number; maxVideoBitrate: number };
 
   /** @internal */
   constructor(
@@ -116,11 +118,16 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
     seededTracks: ReadonlyArray<LocalTrack> = [],
     dataTracks: RoomDataTracks = { published: new Map(), released: false },
     onNoMediaConnection: () => void = () => {},
+    encodingParameters?: EncodingParameters,
   ) {
     super();
     this._native = nativeParticipant;
     this._dataTracks = dataTracks;
     this._onNoMediaConnection = onNoMediaConnection;
+    this._encodingParameters = {
+      maxAudioBitrate: encodingParameters?.maxAudioBitrate ?? 0,
+      maxVideoBitrate: encodingParameters?.maxVideoBitrate ?? 0,
+    };
     // Seed before setEventCallback wires up so a synchronously-delivered
     // native event resolves against a fully-populated publication map.
     for (const track of seededTracks) {
@@ -340,13 +347,26 @@ export class LocalParticipant extends TypedEventEmitter<LocalParticipantEvents> 
 
   /**
    * Set the maximum send bitrates for published audio and video. Applies to all
-   * current and future published tracks; omitted fields keep their current limit.
+   * current and future published tracks. A field that is omitted or `undefined`
+   * keeps its current limit, including one set by {@link connect}, and `null`
+   * resets it to the default.
    *
    * @throws {TypeError} If `maxVideoBitrate` is above 0 and the Room was connected with
    *   `videoEncodingMode: 'auto'`.
+   * @throws {TypeError} If `maxAudioBitrate` or `maxVideoBitrate` is not a number, `null` or
+   *   `undefined`.
+   * @throws {RangeError} If `maxAudioBitrate` or `maxVideoBitrate` is negative, fractional, not
+   *   finite, or above `Number.MAX_SAFE_INTEGER`.
    */
   setEncodingParameters(params?: EncodingParameters): void {
-    this._native.setEncodingParameters(params);
+    const next = { ...this._encodingParameters };
+    for (const field of ['maxAudioBitrate', 'maxVideoBitrate'] as const) {
+      const value = params?.[field];
+      if (value === null) next[field] = 0;
+      else if (value !== undefined) next[field] = value;
+    }
+    this._native.setEncodingParameters(next);
+    this._encodingParameters = next;
   }
 
   /** Release this participant's cached publications and event listeners. Called by {@link Room.dispose}. */

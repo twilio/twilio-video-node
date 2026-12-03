@@ -1,5 +1,7 @@
 #include "napi_options.h"
 
+#include <cmath>
+
 namespace twilio_video_node {
 namespace {
 
@@ -35,6 +37,28 @@ bool ReadOptionalBool(Napi::Env env, const Napi::Object& options, const char* fi
     if (value.IsUndefined()) return true;
     if (!value.IsBoolean()) return ThrowFieldType(env, field, "boolean");
     out = value.As<Napi::Boolean>().Value();
+    return true;
+}
+
+bool ReadBitrate(Napi::Env env, const Napi::Object& encodingParameters, const char* field,
+                 unsigned long& out) {
+    constexpr double kMaxSafe = 9007199254740991.0;
+    Napi::Value value = encodingParameters.Get(field);
+    if (value.IsUndefined()) return true;
+    if (value.IsNull()) {
+        out = 0;
+        return true;
+    }
+    if (!value.IsNumber()) {
+        Napi::TypeError::New(env, std::string("encodingParameters.") + field + " must be a number").ThrowAsJavaScriptException();
+        return false;
+    }
+    double d = value.As<Napi::Number>().DoubleValue();
+    if (!std::isfinite(d) || d != std::floor(d) || d < 0 || d > kMaxSafe) {
+        Napi::RangeError::New(env, std::string("encodingParameters.") + field + " must be a non-negative integer <= Number.MAX_SAFE_INTEGER").ThrowAsJavaScriptException();
+        return false;
+    }
+    out = static_cast<unsigned long>(d);
     return true;
 }
 

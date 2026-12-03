@@ -22,18 +22,30 @@ development only. See the [README](README.md#requirements) for details.
   `DataTrackSendError` when the track isn't published, or its Room or publication goes away before
   the send completes. `error.message` keeps the previous text, so read `result.error.message`
   where you used `result.error`.
+- `LocalParticipant.setEncodingParameters()` now keeps the limit of a field that is omitted or
+  `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
+  default, and a call with no argument reset both. To reset a limit, pass `null`.
+- `EncodingParameters.maxAudioBitrate` and `maxVideoBitrate` are now typed `number | null`.
 
 ## Features
 
 - `connect()` now rejects with `RoomLegacyRoomTypeDeprecatedError`
   (`ErrorCode.ROOM_LEGACY_ROOM_TYPE_DEPRECATED`, code 53126) when Twilio refuses the Room's type,
   such as a Peer-to-Peer or Go Room. Use a Group Room.
+- `maxAudioBitrate` and `maxVideoBitrate` accept `null` to reset the limit to the default, and
+  `undefined` to leave it unchanged, in `setEncodingParameters()` and in `connect()`'s
+  `encodingParameters`.
 
 ## Bug Fixes
 
 - Updated the bundled Twilio Video SDK for C++ to 7.2.4, which includes a WebRTC security fix.
 - `LocalParticipant.setEncodingParameters()` with `maxVideoBitrate` on a Room connected with
   `videoEncodingMode: 'auto'` now throws `TypeError` instead of terminating the process.
+- `LocalParticipant.setEncodingParameters()` now checks `maxAudioBitrate` and `maxVideoBitrate`
+  the same way `connect()` does. A negative, fractional or non-finite bitrate, or one above
+  `Number.MAX_SAFE_INTEGER`, throws `RangeError`. A value of another type throws `TypeError` with
+  the same message as `connect()`. Before, such a value could be read as a different number; for
+  example, `2 ** 32` was read as 0.
 - Native log output now redacts access tokens and TURN credentials.
 - The native addon is now linked with full RELRO on Linux and chained fixups on macOS, so its
   symbol bindings are read-only once it loads.

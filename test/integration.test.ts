@@ -1883,9 +1883,12 @@ describe('Error paths', () => {
 
   // Runs in a child process: an exception escaping the native call ends the
   // process, which would otherwise take the test runner with it.
-  it('setEncodingParameters with maxVideoBitrate on an auto-mode Room throws TypeError', async () => {
-    const roomName = uniqueRoom();
-    const script = `
+  // 2 ** 32 would read as 0 if the bitrate were truncated to 32 bits.
+  it.each([500_000, 2 ** 32])(
+    'setEncodingParameters with maxVideoBitrate %d on an auto-mode Room throws TypeError',
+    async bitrate => {
+      const roomName = uniqueRoom();
+      const script = `
       const sdk = require('./dist/index.cjs');
       const guard = setTimeout(() => {
         console.error('timed out with the process still held');
@@ -1897,7 +1900,7 @@ describe('Error paths', () => {
           videoEncodingMode: 'auto',
         });
         try {
-          room.localParticipant.setEncodingParameters({ maxVideoBitrate: 500000 });
+          room.localParticipant.setEncodingParameters({ maxVideoBitrate: Number(process.env.BITRATE) });
           console.log('result: did not throw');
         } catch (err) {
           console.log('result: ' + err.constructor.name + ': ' + err.message);
@@ -1909,35 +1912,42 @@ describe('Error paths', () => {
         process.exit(3);
       });
     `;
-    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-    const child = spawn(process.execPath, ['-e', script], {
-      cwd: root,
-      env: { ...process.env, TOKEN: await generateToken('alice', roomName), ROOM: roomName },
-    });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', chunk => (stdout += chunk));
-    child.stderr.on('data', chunk => (stderr += chunk));
-    const { code, signal } = await new Promise<{
-      code: number | null;
-      signal: NodeJS.Signals | null;
-    }>(resolve => {
-      const timer = setTimeout(() => child.kill(), 45_000);
-      // 'close', not 'exit': it fires only after stdout has been read in full.
-      child.on('close', (code, signal) => {
-        clearTimeout(timer);
-        resolve({ code, signal });
+      const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+      const child = spawn(process.execPath, ['-e', script], {
+        cwd: root,
+        env: {
+          ...process.env,
+          TOKEN: await generateToken('alice', roomName),
+          ROOM: roomName,
+          BITRATE: String(bitrate),
+        },
       });
-    });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', chunk => (stdout += chunk));
+      child.stderr.on('data', chunk => (stderr += chunk));
+      const { code, signal } = await new Promise<{
+        code: number | null;
+        signal: NodeJS.Signals | null;
+      }>(resolve => {
+        const timer = setTimeout(() => child.kill(), 45_000);
+        // 'close', not 'exit': it fires only after stdout has been read in full.
+        child.on('close', (code, signal) => {
+          clearTimeout(timer);
+          resolve({ code, signal });
+        });
+      });
 
-    const detail = `stdout:\n${stdout}\nchild stderr (tail):\n${stderr.slice(-2000)}`;
-    expect({ code, signal }, detail).toEqual({ code: 0, signal: null });
-    // rtc-cpp writes its own log lines to stdout too.
-    const results = stdout.split('\n').filter(line => line.startsWith('result: '));
-    expect(results).toEqual([
-      'result: TypeError: Cannot set maxVideoBitrate when videoEncodingMode has been set to auto.',
-    ]);
-  }, 60_000);
+      const detail = `stdout:\n${stdout}\nchild stderr (tail):\n${stderr.slice(-2000)}`;
+      expect({ code, signal }, detail).toEqual({ code: 0, signal: null });
+      // rtc-cpp writes its own log lines to stdout too.
+      const results = stdout.split('\n').filter(line => line.startsWith('result: '));
+      expect(results).toEqual([
+        'result: TypeError: Cannot set maxVideoBitrate when videoEncodingMode has been set to auto.',
+      ]);
+    },
+    60_000,
+  );
 });
 
 describe('Subscription to tracks published before joining', () => {
