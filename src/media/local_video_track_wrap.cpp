@@ -20,10 +20,10 @@ bool ToFiniteInt32(Napi::Value v, int32_t* out) {
 }
 }
 
-bool PushableVideoSource::PushFrame(rtc::scoped_refptr<webrtc::I420Buffer> buffer,
+bool PushableVideoSource::PushFrame(webrtc::scoped_refptr<webrtc::I420Buffer> buffer,
                                     int64_t timestampUs,
                                     webrtc::VideoRotation rotation) {
-    auto system_timestamp = rtc::TimeMicros();
+    auto system_timestamp = webrtc::TimeMicros();
     auto translated_timestamp = timestamp_aligner_.TranslateTimestamp(timestampUs, system_timestamp);
 
     int adapted_width, adapted_height, crop_width, crop_height, crop_x, crop_y;
@@ -33,7 +33,7 @@ bool PushableVideoSource::PushFrame(rtc::scoped_refptr<webrtc::I420Buffer> buffe
         return false;
     }
 
-    rtc::scoped_refptr<webrtc::I420Buffer> adapted_buffer;
+    webrtc::scoped_refptr<webrtc::I420Buffer> adapted_buffer;
     if (adapted_width == buffer->width() && adapted_height == buffer->height()) {
         adapted_buffer = buffer;
     } else {
@@ -71,7 +71,7 @@ Napi::Object LocalVideoTrackWrap::NewInstance(Napi::Env env,
                                                const twilio::media::VideoTrackOptions& options) {
     Napi::EscapableHandleScope scope(env);
 
-    auto source = rtc::make_ref_counted<PushableVideoSource>();
+    auto source = webrtc::make_ref_counted<PushableVideoSource>();
     auto track = factory->createVideoTrack(source, options);
 
     Napi::Object obj = constructor_.New({});
@@ -252,7 +252,7 @@ Napi::Value LocalVideoTrackWrap::Write(const Napi::CallbackInfo& info) {
         }
         timestampUs = static_cast<int64_t>(ts);
     } else {
-        timestampUs = rtc::TimeMicros();
+        timestampUs = webrtc::TimeMicros();
     }
 
     webrtc::VideoRotation rotation = webrtc::kVideoRotation_0;

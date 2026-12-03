@@ -12,7 +12,7 @@
 
 namespace twilio_video_node {
 
-class PushableVideoSource : public rtc::AdaptedVideoTrackSource {
+class PushableVideoSource : public webrtc::AdaptedVideoTrackSource {
 public:
     PushableVideoSource() = default;
     ~PushableVideoSource() override = default;
@@ -20,18 +20,18 @@ public:
     // Returns true if the frame was forwarded to the encoder sink; false if
     // dropped by the adapter (e.g. before the encoder sink attaches after
     // peer-connection negotiation).
-    bool PushFrame(rtc::scoped_refptr<webrtc::I420Buffer> buffer,
+    bool PushFrame(webrtc::scoped_refptr<webrtc::I420Buffer> buffer,
                    int64_t timestampUs,
                    webrtc::VideoRotation rotation);
 
     SourceState state() const override { return kLive; }
     bool remote() const override { return false; }
     bool is_screencast() const override { return false; }
-    absl::optional<bool> needs_denoising() const override { return false; }
+    std::optional<bool> needs_denoising() const override { return false; }
 
 private:
-    rtc::TimestampAligner timestamp_aligner_;
-    int64_t next_timestamp_us_ = rtc::kNumMicrosecsPerMillisec;
+    webrtc::TimestampAligner timestamp_aligner_;
+    int64_t next_timestamp_us_ = webrtc::kNumMicrosecsPerMillisec;
 };
 
 class LocalVideoTrackWrap : public Napi::ObjectWrap<LocalVideoTrackWrap> {
@@ -61,7 +61,7 @@ private:
 
     std::shared_ptr<twilio::media::LocalVideoTrack> track_;
     std::shared_ptr<twilio::media::MediaFactory> factory_;
-    rtc::scoped_refptr<PushableVideoSource> videoSource_;
+    webrtc::scoped_refptr<PushableVideoSource> videoSource_;
 
     // Publish-side counters backing getWriteStats(). Video publish is
     // synchronous (write == send), so there is no SDK-side send queue and

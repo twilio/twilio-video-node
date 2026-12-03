@@ -27,7 +27,7 @@ struct VideoFrameData {
     uint32_t rtpTimestamp;
 };
 
-class VideoFrameSink : public rtc::VideoSinkInterface<webrtc::VideoFrame> {
+class VideoFrameSink : public webrtc::VideoSinkInterface<webrtc::VideoFrame> {
 public:
     // `maxQueueDepth` bounds the native-to-JS transfer queue. The JS layer sets
     // it from the caller's FrameDeliveryOptions so a 'latest' consumer does not

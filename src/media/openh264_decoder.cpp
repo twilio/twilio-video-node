@@ -51,7 +51,7 @@ public:
 
         const SSysMEMBuffer& picture = info.UsrData.sSystemBuffer;
         // The planes belong to the decoder and are overwritten by the next call.
-        rtc::scoped_refptr<webrtc::I420Buffer> buffer =
+        webrtc::scoped_refptr<webrtc::I420Buffer> buffer =
             pool_.CreateI420Buffer(picture.iWidth, picture.iHeight);
         if (!buffer) return WEBRTC_VIDEO_CODEC_MEMORY;
         libyuv::I420Copy(planes[0], picture.iStride[0], planes[1], picture.iStride[1], planes[2],
@@ -65,9 +65,9 @@ public:
                                        .set_color_space(input.ColorSpace())
                                        .build();
         parser_.ParseBitstream(input);
-        absl::optional<int> qp = parser_.GetLastSliceQp();
-        callback_->Decoded(frame, absl::nullopt,
-                           qp ? absl::optional<uint8_t>(static_cast<uint8_t>(*qp)) : absl::nullopt);
+        std::optional<int> qp = parser_.GetLastSliceQp();
+        callback_->Decoded(frame, std::nullopt,
+                           qp ? std::optional<uint8_t>(static_cast<uint8_t>(*qp)) : std::nullopt);
         return WEBRTC_VIDEO_CODEC_OK;
     }
 

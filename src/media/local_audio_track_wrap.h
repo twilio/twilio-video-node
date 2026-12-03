@@ -17,7 +17,7 @@ namespace twilio_video_node {
 class PushableAudioSource : public webrtc::Notifier<webrtc::AudioSourceInterface>,
                             public webrtc::AudioTrackSinkInterface {
 public:
-    explicit PushableAudioSource(rtc::scoped_refptr<NodeAudioDevice> adm);
+    explicit PushableAudioSource(webrtc::scoped_refptr<NodeAudioDevice> adm);
     ~PushableAudioSource() override = default;
 
     // Returns false when the samples did not fit in the bounded publish queue.
@@ -41,7 +41,7 @@ public:
                 size_t number_of_frames) override;
 
 private:
-    rtc::scoped_refptr<NodeAudioDevice> adm_;
+    webrtc::scoped_refptr<NodeAudioDevice> adm_;
     std::mutex sink_lock_;
     std::list<webrtc::AudioTrackSinkInterface*> sinks_;
 };
@@ -52,7 +52,7 @@ public:
     static Napi::Object NewInstance(Napi::Env env,
                                     std::shared_ptr<twilio::media::MediaFactory> factory,
                                     const twilio::media::AudioTrackOptions& options,
-                                    rtc::scoped_refptr<NodeAudioDevice> adm);
+                                    webrtc::scoped_refptr<NodeAudioDevice> adm);
     static bool IsInstance(Napi::Object obj);
 
     LocalAudioTrackWrap(const Napi::CallbackInfo& info);
@@ -75,7 +75,7 @@ private:
 
     std::shared_ptr<twilio::media::LocalAudioTrack> track_;
     std::shared_ptr<twilio::media::MediaFactory> factory_;
-    rtc::scoped_refptr<PushableAudioSource> audioSource_;
+    webrtc::scoped_refptr<PushableAudioSource> audioSource_;
 
     uint64_t framesWritten_{0};
     uint64_t framesDropped_{0};

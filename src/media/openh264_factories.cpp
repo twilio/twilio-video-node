@@ -31,7 +31,7 @@ webrtc::SdpVideoFormat H264Format() {
 }
 
 bool IsH264(const webrtc::SdpVideoFormat& format) {
-    return absl::EqualsIgnoreCase(format.name, cricket::kH264CodecName);
+    return absl::EqualsIgnoreCase(format.name, webrtc::kH264CodecName);
 }
 
 // H.264 goes last, so an offer without codec preferences still leads with VP8.
@@ -46,7 +46,7 @@ public:
     }
 
     CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat& format,
-                                   absl::optional<std::string> scalability_mode) const override {
+                                   std::optional<std::string> scalability_mode) const override {
         if (IsH264(format)) return VideoEncoderFactory::QueryCodecSupport(format, scalability_mode);
         return builtin_.QueryCodecSupport(format, scalability_mode);
     }

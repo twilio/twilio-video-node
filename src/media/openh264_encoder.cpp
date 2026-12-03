@@ -159,9 +159,9 @@ public:
             if ((*frame_types)[0] == webrtc::VideoFrameType::kVideoFrameKey) key_frame_request_ = true;
         }
 
-        rtc::scoped_refptr<webrtc::VideoFrameBuffer> input = frame.video_frame_buffer();
+        webrtc::scoped_refptr<webrtc::VideoFrameBuffer> input = frame.video_frame_buffer();
         if (input->width() != width_ || input->height() != height_) input = input->Scale(width_, height_);
-        rtc::scoped_refptr<webrtc::I420BufferInterface> buffer = input->ToI420();
+        webrtc::scoped_refptr<webrtc::I420BufferInterface> buffer = input->ToI420();
         if (!buffer) return WEBRTC_VIDEO_CODEC_ENCODER_FAILURE;
 
         SSourcePicture picture{};
