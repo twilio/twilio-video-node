@@ -146,6 +146,12 @@ target_compile_options(${PROJECT_NAME} PRIVATE
    -fstack-protector-strong
    $<$<CONFIG:Release>:-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3>)
 
+# rtc-cpp's p2p/base/port_interface.h declares a Network() member after using
+# the type webrtc::Network in the same class. GCC rejects that by default;
+# clang, which builds rtc-cpp, accepts it.
+target_compile_options(${PROJECT_NAME} PRIVATE
+   $<$<CXX_COMPILER_ID:GNU>:-Wno-changes-meaning>)
+
 target_include_directories(${PROJECT_NAME} PRIVATE
    ${CMAKE_CURRENT_SOURCE_DIR}/src
    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openh264/include
