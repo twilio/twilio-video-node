@@ -215,6 +215,10 @@ function getDefaultMediaFactory(): NativeMediaFactory {
  * @throws {TypeError} (as a rejection) If `options.preferredVideoCodecs` includes `H264` and
  *   {@link enableH264} hasn't succeeded.
  * @throws {RangeError} (as a rejection) If `options.networkQuality` verbosities are out of range.
+ * @throws {TypeError} (as a rejection) If `encodingParameters.maxAudioBitrate` or
+ *   `maxVideoBitrate` is not a number, `null` or `undefined`.
+ * @throws {RangeError} (as a rejection) If `encodingParameters.maxAudioBitrate` or
+ *   `maxVideoBitrate` is negative, fractional, not finite, or above `Number.MAX_SAFE_INTEGER`.
  * @throws {TrackNameIsDuplicatedError} (as a rejection) If two different tracks in `options`
  *   share a name.
  * @throws {TypeError} (as a rejection) If `videoEncodingMode` is `'auto'` and
