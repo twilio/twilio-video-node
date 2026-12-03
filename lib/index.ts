@@ -124,7 +124,6 @@ export type {
 
 export {
   TwilioError,
-  SDK_LOCAL_CODE,
   // Access token
   AccessTokenInvalidError,
   AccessTokenHeaderInvalidError,
@@ -224,6 +223,8 @@ function getDefaultMediaFactory(): NativeMediaFactory {
  * @throws {TypeError} (as a rejection) If `videoEncodingMode` is `'auto'` and
  *   `preferredVideoCodecs` is non-empty or `encodingParameters.maxVideoBitrate` is above 0.
  * @throws {MediaEngineLoadError} (as a rejection) If the media engine can't be created.
+ * @throws {RoomConnectTimeoutError} (as a rejection) If the Room doesn't connect within
+ *   `options.connectionTimeout`.
  *
  * @example
  * const audioTrack = createLocalAudioTrack('mic');

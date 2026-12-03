@@ -572,6 +572,7 @@ export interface DataTrackSendResult {
    * {@link TrackDataTrackSendBufferFullError} when the send buffer had no room for the message, a
    * {@link MediaDataTrackFailedError} when the data channel failed, or a {@link DataTrackSendError}
    * when the track was in no Room, or its Room or publication went away, before the send completed.
+   * Only the first two have a `code`; check `instanceof TwilioError` before reading it.
    */
   error?: TwilioError | DataTrackSendError;
 }

@@ -26,6 +26,10 @@ development only. See the [README](README.md#requirements) for details.
   `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
   default, and a call with no argument reset both. To reset a limit, pass `null`.
 - `EncodingParameters.maxAudioBitrate` and `maxVideoBitrate` are now typed `number | null`.
+- `NativeBindingLoadError`, `H264LibraryLoadError`, `UnsupportedPlatformError` and
+  `RoomConnectTimeoutError` now extend `Error` instead of `TwilioError` and have no `code`, like the
+  new `MediaEngineLoadError` and `DataTrackSendError`. `SDK_LOCAL_CODE` is removed. Identify these
+  errors with `instanceof`.
 
 ## Features
 
