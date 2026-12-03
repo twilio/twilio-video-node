@@ -7,6 +7,7 @@
 #include "../media/local_data_track_wrap.h"
 #include "../media/openh264_loader.h"
 #include "../common/error.h"
+#include "../common/napi_options.h"
 
 #include <cmath>
 #include <cstdint>
@@ -320,24 +321,8 @@ static bool parseConnectOptions(Napi::Env env, const Napi::Object& opts,
     if (opts.Has("encodingParameters")) {
         auto epObj = opts.Get("encodingParameters").As<Napi::Object>();
         twilio::media::EncodingParameters ep;
-        constexpr double kMaxSafe = 9007199254740991.0;
-        auto readBitrate = [&](const char* field, unsigned long& out) -> bool {
-            if (!epObj.Has(field)) return true;
-            Napi::Value value = epObj.Get(field);
-            if (!value.IsNumber()) {
-                Napi::TypeError::New(env, std::string("encodingParameters.") + field + " must be a number").ThrowAsJavaScriptException();
-                return false;
-            }
-            double d = value.As<Napi::Number>().DoubleValue();
-            if (!std::isfinite(d) || d != std::floor(d) || d < 0 || d > kMaxSafe) {
-                Napi::RangeError::New(env, std::string("encodingParameters.") + field + " must be a non-negative integer <= Number.MAX_SAFE_INTEGER").ThrowAsJavaScriptException();
-                return false;
-            }
-            out = static_cast<unsigned long>(d);
-            return true;
-        };
-        if (!readBitrate("maxAudioBitrate", ep.max_audio_bitrate_)) return false;
-        if (!readBitrate("maxVideoBitrate", ep.max_video_bitrate_)) return false;
+        if (!ReadBitrate(env, epObj, "maxAudioBitrate", ep.max_audio_bitrate_)) return false;
+        if (!ReadBitrate(env, epObj, "maxVideoBitrate", ep.max_video_bitrate_)) return false;
         builder.setEncodingParameters(ep);
     }
 

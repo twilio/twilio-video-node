@@ -315,12 +315,15 @@ export interface IceOptions {
   iceServers?: IceServer[];
 }
 
-/** Maximum send bitrates, in bits per second. Omitted fields leave the corresponding limit unchanged. */
+/**
+ * Maximum send bitrates, in bits per second. An omitted or `undefined` field keeps its current
+ * limit, and `null` resets it to the default.
+ */
 export interface EncodingParameters {
   /** Ceiling on outgoing audio bitrate, in bits per second. */
-  maxAudioBitrate?: number;
+  maxAudioBitrate?: number | null;
   /** Ceiling on outgoing video bitrate, in bits per second. */
-  maxVideoBitrate?: number;
+  maxVideoBitrate?: number | null;
 }
 
 /** Audio codecs that may be negotiated, in preference order. */
