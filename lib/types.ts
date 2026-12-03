@@ -621,6 +621,7 @@ export interface NativeRemoteVideoTrack {
    * a bandwidth profile whose `contentPreferencesMode` is `'manual'`.
    *
    * @param preferences - The desired render dimensions.
+   * @throws {Error} If the Room was joined without `bandwidthProfile.video`.
    */
   setContentPreferences(preferences: VideoContentPreferences): void;
 }

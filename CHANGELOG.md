@@ -60,6 +60,14 @@ development only. See the [README](README.md#requirements) for details.
   delivers its next event. On Node.js 26.4.0 and later it could wait until a timer or another
   Node.js callback ran.
 
+## Documentation
+
+- The `TwilioError` reference describes how the SDK reports failures: where each error arrives, how
+  to tell Twilio errors from SDK-local ones, and which misuse throws `TypeError`, `RangeError` or
+  `Error`.
+- `Room.getStats()` documents that a call made between `disconnect()` and the `disconnected`
+  event, or still pending at `dispose()`, never settles.
+
 ## Known Issues
 
 - If the Room rejects the codec of the video tracks passed to `connect()` and no audio track was

@@ -387,7 +387,9 @@ export class Room extends TypedEventEmitter<RoomEvents> {
    * Sample current media statistics, one {@link StatsReport} per underlying
    * peer connection.
    *
-   * @returns A promise that rejects if the Room is already `disconnected`.
+   * @returns A promise that rejects with `Error` once the Room is `disconnected` or disposed. A
+   *   call made after `disconnect()` but before `disconnected` fires, or still pending when
+   *   `dispose()` runs, never settles.
    */
   getStats(): Promise<StatsReport[]> {
     if (this.state === 'disconnected') {

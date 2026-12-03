@@ -198,7 +198,11 @@ export class RemoteVideoTrack extends RemoteMediaTrack<NativeRemoteVideoTrack, V
     return this._native.isSwitchedOff;
   }
 
-  /** Tell the publisher what resolution this subscriber actually needs. */
+  /**
+   * Tell the publisher what resolution this subscriber actually needs.
+   *
+   * @throws {Error} If the Room was joined without `bandwidthProfile.video`.
+   */
   setContentPreferences(preferences: VideoContentPreferences): void {
     this._native.setContentPreferences(preferences);
   }
