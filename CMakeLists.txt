@@ -159,7 +159,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
    ${NODEJS_LIBS})
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
-   CXX_STANDARD 17
+   CXX_STANDARD 20
    CXX_STANDARD_REQUIRED ON
    PREFIX ""
    SUFFIX ".node")
