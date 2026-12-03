@@ -88,45 +88,55 @@ void AsyncContext::drain() {
     auto alive = alive_;
     Napi::Env env = env_;
 
+    Napi::HandleScope drainScope(env);
+    // Node-API needs a callback scope to resolve promises from a libuv callback.
+    // Closing it runs pending promise reactions and nextTick callbacks; without
+    // one they wait until some other callback runs.
+    Napi::AsyncContext asyncContext(env, "twilio-video-node:dispatch");
+
     while (!toProcess.empty()) {
         if (closed_.load(std::memory_order_acquire)) return;
 
         auto fn = std::move(toProcess.front());
         toProcess.pop();
 
-        Napi::HandleScope scope(env);
-        // A throwing listener stops this drain, the way a throwing EventEmitter
-        // listener stops an emit. The exception is left pending so Node reports it
-        // as an uncaughtException instead of being silently discarded. Events
-        // queued behind the throwing one go back on the queue so an application
-        // that handles uncaughtException still receives them.
-        try {
-            fn(env);
-        } catch (const Napi::Error& e) {
-            Napi::Value error = e.Value();
-            if (alive->load(std::memory_order_acquire)) requeueFront(std::move(toProcess));
-            reportFatal(env, error);
-            return;
-        } catch (const std::exception& e) {
-            Napi::Value error = Napi::Error::New(env, e.what()).Value();
-            if (alive->load(std::memory_order_acquire)) requeueFront(std::move(toProcess));
-            reportFatal(env, error);
-            return;
-        } catch (...) {
-            Napi::Value error = Napi::Error::New(env, "Unknown C++ exception in event callback").Value();
-            if (alive->load(std::memory_order_acquire)) requeueFront(std::move(toProcess));
-            reportFatal(env, error);
-            return;
+        {
+            Napi::HandleScope scope(env);
+            Napi::CallbackScope callbackScope(env, asyncContext);
+            // A throwing listener stops this drain, the way a throwing EventEmitter
+            // listener stops an emit. The exception is left pending so Node reports it
+            // as an uncaughtException instead of being silently discarded. Events
+            // queued behind the throwing one go back on the queue so an application
+            // that handles uncaughtException still receives them.
+            try {
+                fn(env);
+            } catch (const Napi::Error& e) {
+                Napi::Value error = e.Value();
+                if (alive->load(std::memory_order_acquire)) requeueFront(std::move(toProcess));
+                reportFatal(env, error);
+                return;
+            } catch (const std::exception& e) {
+                Napi::Value error = Napi::Error::New(env, e.what()).Value();
+                if (alive->load(std::memory_order_acquire)) requeueFront(std::move(toProcess));
+                reportFatal(env, error);
+                return;
+            } catch (...) {
+                Napi::Value error = Napi::Error::New(env, "Unknown C++ exception in event callback").Value();
+                if (alive->load(std::memory_order_acquire)) requeueFront(std::move(toProcess));
+                reportFatal(env, error);
+                return;
+            }
         }
 
+        // Checked after the callback scope closes: the promise reactions it ran
+        // can also destroy this AsyncContext.
         if (!alive->load(std::memory_order_acquire)) return;
     }
 }
 
-// drain() runs from a libuv callback, not a Node callback scope, so a pending
-// JS exception has no frame to unwind into. napi_fatal_exception is the
-// documented way to surface one from here. It reaches the process as an
-// uncaughtException.
+// drain() runs from a libuv callback, so a pending JS exception has no JS frame
+// to unwind into. napi_fatal_exception is the documented way to surface one
+// from here. It reaches the process as an uncaughtException.
 void AsyncContext::reportFatal(Napi::Env env, Napi::Value error) {
     napi_fatal_exception(env, error);
 }
