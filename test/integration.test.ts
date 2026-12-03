@@ -1328,23 +1328,25 @@ describe('participants Map + participant state', () => {
 describe('networkQualityLevel', () => {
   it('networkQualityLevelChanged fires and matches property', async () => {
     const roomName = uniqueRoom();
-    const { connA, connB } = await connectPair(roomName, {
-      networkQuality: true,
-    });
-
+    const connA = await connectToRoom('alice', roomName, { networkQuality: true });
+    // The first level can arrive before a second participant finishes connecting, and the event
+    // does not fire again while the level holds, so listen before bob joins.
+    const levelPromise = waitForEvent<number>(
+      connA.room.localParticipant,
+      'networkQualityLevelChanged',
+      TIMEOUT.subscribe,
+    );
+    let connB: Awaited<ReturnType<typeof connectToRoom>> | undefined;
     try {
-      const level = await waitForEvent<number>(
-        connA.room.localParticipant,
-        'networkQualityLevelChanged',
-        TIMEOUT.subscribe,
-      );
+      connB = await connectToRoom('bob', roomName, { networkQuality: true });
+      const level = await levelPromise;
 
       expect(typeof level).toBe('number');
       expect(level).toBeGreaterThanOrEqual(1);
       expect(level).toBeLessThanOrEqual(5);
       expect(level).toBe(connA.room.localParticipant.networkQualityLevel);
     } finally {
-      await Promise.all([connA.cleanup(), connB.cleanup()]);
+      await Promise.all([connA.cleanup(), connB?.cleanup()]);
     }
   });
 });
