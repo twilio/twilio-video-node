@@ -243,6 +243,10 @@ export class Room extends TypedEventEmitter<RoomEvents> {
   // disconnect carries no error.
   private _disconnectError: TwilioError | undefined;
   private _disconnectRequested = false;
+  // Rejects for getStats() calls in flight. The native engine drops a request
+  // made after disconnect() and discards pending ones at dispose(), so the Room
+  // settles them itself.
+  private _pendingStats = new Set<(error: Error) => void>();
 
   /**
    * @internal `onConnected` fires once for the native connect signal, which is
@@ -290,6 +294,7 @@ export class Room extends TypedEventEmitter<RoomEvents> {
         // before surfacing the event, so neither hangs on a dead Room.
         this._tracks.releaseAllRemoteTracks();
         this._releaseDataTracks('Room disconnected before the send completed');
+        this._rejectPendingStats('Room disconnected before the stats request completed');
         this.emit(event, this, data ? liftTwilioError(data) : this._disconnectError);
       } else if (ROOM_ERROR_EVENTS.has(event)) {
         this.emit(event, liftTwilioError(data));
@@ -387,16 +392,17 @@ export class Room extends TypedEventEmitter<RoomEvents> {
    * Sample current media statistics, one {@link StatsReport} per underlying
    * peer connection.
    *
-   * @returns A promise that rejects with `Error` once the Room is `disconnected` or disposed. A
-   *   call made after `disconnect()` but before `disconnected` fires, or still pending when
-   *   `dispose()` runs, never settles.
+   * @throws {Error} (as a rejection) Once the Room is `disconnected` or disposed, including for
+   *   a call still pending at that point.
    */
   getStats(): Promise<StatsReport[]> {
     if (this.state === 'disconnected') {
       return Promise.reject(new Error('Room is disconnected'));
     }
     return new Promise((resolve, reject) => {
+      this._pendingStats.add(reject);
       this._native.getStats((error: Error | null, reports: StatsReport[]) => {
+        this._pendingStats.delete(reject);
         if (error) {
           reject(error);
         } else {
@@ -432,8 +438,14 @@ export class Room extends TypedEventEmitter<RoomEvents> {
     // subscribed track would hang after the Room goes away.
     this._tracks.releaseAllRemoteTracks();
     this._releaseDataTracks('Room was disposed before the send completed');
+    this._rejectPendingStats('Room was disposed before the stats request completed');
     this._native.dispose();
     this.removeAllListeners();
+  }
+
+  private _rejectPendingStats(message: string): void {
+    for (const reject of this._pendingStats) reject(new Error(message));
+    this._pendingStats.clear();
   }
 
   /**
