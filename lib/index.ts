@@ -22,6 +22,7 @@ import fs from 'node:fs';
 import { Room } from './room.js';
 import { MAX_QUEUE_CEILING } from './frame_stream.js';
 import { H264LibraryLoadError, MediaEngineLoadError, RoomConnectTimeoutError } from './errors.js';
+import { wrapDataTrackSend } from './local_data_track.js';
 import { trackNameIsDuplicated } from './local_participant.js';
 import { addon, SDK_VERSION } from './native.js';
 import type {
@@ -151,6 +152,7 @@ export {
   TrackNameTooLongError,
   TrackNameCharsInvalidError,
   TrackNameIsDuplicatedError,
+  TrackDataTrackSendBufferFullError,
   // Media
   MediaClientLocalDescFailedError,
   MediaServerLocalDescFailedError,
@@ -158,6 +160,7 @@ export {
   MediaServerRemoteDescFailedError,
   MediaNoSupportedCodecError,
   MediaConnectionError,
+  MediaDataTrackFailedError,
   // SDK-local
   NativeBindingLoadError,
   UnsupportedPlatformError,
@@ -632,7 +635,7 @@ export function createLocalDataTrack(options: LocalDataTrackOptions | string = {
       );
     }
   }
-  return getDefaultMediaFactory().createDataTrack({ ...opts, name });
+  return wrapDataTrackSend(getDefaultMediaFactory().createDataTrack({ ...opts, name }));
 }
 
 /**
@@ -728,6 +731,8 @@ export const ErrorCode = Object.freeze({
   TRACK_NAME_CHARS_INVALID: 53303,
   /** A different track is already published under this name. */
   TRACK_NAME_IS_DUPLICATED: 53304,
+  /** A data track message was not sent because the send buffer had no room for it. */
+  TRACK_DATA_TRACK_SEND_BUFFER_FULL: 53307,
   /** The client could not create or apply its local media description. */
   MEDIA_CLIENT_LOCAL_DESC_FAILED: 53400,
   /** The server could not create or apply its local media description. */
@@ -740,6 +745,8 @@ export const ErrorCode = Object.freeze({
   MEDIA_NO_SUPPORTED_CODEC: 53404,
   /** The media connection failed, or media activity ceased. */
   MEDIA_CONNECTION_ERROR: 53405,
+  /** The data channel used by a data track had a problem. */
+  MEDIA_DATA_TRACK_FAILED: 53406,
 } as const);
 
 /** The version of this package, such as `1.0.0`. */

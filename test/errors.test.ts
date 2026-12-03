@@ -24,12 +24,14 @@ import {
   TrackNameTooLongError,
   TrackNameCharsInvalidError,
   TrackNameIsDuplicatedError,
+  TrackDataTrackSendBufferFullError,
   MediaClientLocalDescFailedError,
   MediaServerLocalDescFailedError,
   MediaClientRemoteDescFailedError,
   MediaServerRemoteDescFailedError,
   MediaNoSupportedCodecError,
   MediaConnectionError,
+  MediaDataTrackFailedError,
   NativeBindingLoadError,
   H264LibraryLoadError,
   UnsupportedPlatformError,
@@ -72,12 +74,14 @@ const CODED = [
   [TrackNameTooLongError, 53302],
   [TrackNameCharsInvalidError, 53303],
   [TrackNameIsDuplicatedError, 53304],
+  [TrackDataTrackSendBufferFullError, 53307],
   [MediaClientLocalDescFailedError, 53400],
   [MediaServerLocalDescFailedError, 53401],
   [MediaClientRemoteDescFailedError, 53402],
   [MediaServerRemoteDescFailedError, 53403],
   [MediaNoSupportedCodecError, 53404],
   [MediaConnectionError, 53405],
+  [MediaDataTrackFailedError, 53406],
 ] as const;
 
 describe('Twilio-coded error subclasses', () => {
@@ -103,6 +107,23 @@ describe('Twilio-coded error subclasses', () => {
 
   it('falls back to the canonical message when none is given', () => {
     expect(new RoomNotFoundError().message).toBe('Room not found');
+  });
+
+  // A failed LocalDataTrack.send() gets this message in place of the media
+  // engine's, so it must match the engine's text.
+  it.each([
+    [
+      'TrackDataTrackSendBufferFullError',
+      TrackDataTrackSendBufferFullError,
+      'Data Track send buffer is full',
+    ],
+    [
+      'MediaDataTrackFailedError',
+      MediaDataTrackFailedError,
+      'The data channel used by the data track had a problem',
+    ],
+  ] as const)("%s keeps the media engine's message", (_name, Cls, message) => {
+    expect(new Cls().message).toBe(message);
   });
 
   it('assigns a distinct code to every subclass', () => {

@@ -32,8 +32,14 @@ import {
   liftTwilioError,
   TwilioError as TwilioErrorSrc,
   RoomNotFoundError as RoomNotFoundErrorSrc,
+  TrackDataTrackSendBufferFullError,
+  MediaDataTrackFailedError,
+  DataTrackSendError,
 } from '../lib/errors.js';
+import { wrapDataTrackSend } from '../lib/local_data_track.js';
 import type {
+  DataTrackSendResult,
+  LocalDataTrack,
   NativeRoom,
   NativeLocalParticipant,
   NativeRemoteParticipant,
@@ -1152,11 +1158,71 @@ describe('Data Track send limits', () => {
   });
 });
 
+describe('wrapDataTrackSend', () => {
+  // Stands in for a native track whose send resolves with `result`.
+  function fakeNativeTrack(result: object): LocalDataTrack {
+    return { send: () => Promise.resolve(result) } as unknown as LocalDataTrack;
+  }
+
+  it('turns a failed send with code 53307 into a TrackDataTrackSendBufferFullError', async () => {
+    const track = wrapDataTrackSend(
+      fakeNativeTrack({
+        ok: false,
+        messageId: 7,
+        error: { code: 53307, message: 'Data Track send buffer is full' },
+      }),
+    );
+
+    const result = await track.send('hello');
+
+    expect(result.error).toBeInstanceOf(TrackDataTrackSendBufferFullError);
+    expect(result.error?.code).toBe(53307);
+    expect(result.error?.message).toBe('Data Track send buffer is full');
+  });
+
+  it('turns a failed send with code 53406 into a MediaDataTrackFailedError', async () => {
+    const track = wrapDataTrackSend(
+      fakeNativeTrack({
+        ok: false,
+        messageId: 7,
+        error: { code: 53406, message: 'The data channel used by the data track had a problem' },
+      }),
+    );
+
+    const result = await track.send('hello');
+
+    expect(result.error).toBeInstanceOf(MediaDataTrackFailedError);
+  });
+
+  it('turns a failed send with code 0 into a DataTrackSendError with its message', async () => {
+    const track = wrapDataTrackSend(
+      fakeNativeTrack({
+        ok: false,
+        messageId: 7,
+        error: { code: 0, message: 'Room disconnected before the send completed' },
+      }),
+    );
+
+    const result = await track.send('hello');
+
+    expect(result.error).toBeInstanceOf(DataTrackSendError);
+    expect(result.error?.message).toBe('Room disconnected before the send completed');
+  });
+
+  it('leaves a successful send without an error', async () => {
+    const track = wrapDataTrackSend(fakeNativeTrack({ ok: true, messageId: 7 }));
+
+    const result = await track.send('hello');
+
+    expect(result).toEqual({ ok: true, messageId: 7 });
+  });
+});
+
 // The engine reports a send's outcome only while the track is in a Room, so
 // these use a real native track with a fake native Room and participant: a
 // send stays pending until the SDK itself settles it.
 describe('Data Track send without a Room', () => {
-  type Outcome = { done: boolean; value?: { ok: boolean; messageId: number; error?: string } };
+  type Outcome = { done: boolean; value?: DataTrackSendResult };
 
   function observe(promise: Promise<Outcome['value']>): Outcome {
     const outcome: Outcome = { done: false };
@@ -1201,7 +1267,8 @@ describe('Data Track send without a Room', () => {
       done: true,
       value: { ok: false, messageId: expect.any(Number) },
     });
-    expect(outcome.value?.error).toMatch(/not published/);
+    expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(outcome.value?.error?.message).toBe('Data track is not published to a Room');
   });
 
   it('resolves a send made after unpublishTrack() with ok: false', async () => {
@@ -1214,7 +1281,8 @@ describe('Data Track send without a Room', () => {
     await nextTurn();
 
     expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-    expect(outcome.value?.error).toMatch(/not published/);
+    expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(outcome.value?.error?.message).toBe('Data track is not published to a Room');
     room.dispose();
   });
 
@@ -1233,7 +1301,8 @@ describe('Data Track send without a Room', () => {
     room.dispose();
     await nextTurn();
     expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-    expect(outcome.value?.error).toMatch(/disposed/);
+    expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(outcome.value?.error?.message).toBe('Room was disposed before the send completed');
   });
 
   it('resolves pending sends with ok: false when the Room is disposed', async () => {
@@ -1256,7 +1325,8 @@ describe('Data Track send without a Room', () => {
 
     for (const outcome of [seededOutcome, laterOutcome]) {
       expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-      expect(outcome.value?.error).toMatch(/disposed/);
+      expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+      expect(outcome.value?.error?.message).toBe('Room was disposed before the send completed');
     }
   });
 
@@ -1290,7 +1360,8 @@ describe('Data Track send without a Room', () => {
 
     for (const outcome of outcomes) {
       expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-      expect(outcome.value?.error).toMatch(/disconnected/);
+      expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+      expect(outcome.value?.error?.message).toBe('Room disconnected before the send completed');
     }
     room.dispose();
   });
@@ -1305,7 +1376,8 @@ describe('Data Track send without a Room', () => {
     await nextTurn();
 
     expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-    expect(outcome.value?.error).toMatch(/not published/);
+    expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(outcome.value?.error?.message).toBe('Data track is not published to a Room');
     room.dispose();
   });
 
@@ -1341,7 +1413,8 @@ describe('Data Track send without a Room', () => {
     await nextTurn();
 
     expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-    expect(outcome.value?.error).toMatch(/not published/);
+    expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(outcome.value?.error?.message).toBe('Data track is not published to a Room');
     room.dispose();
   });
 
@@ -1361,7 +1434,8 @@ describe('Data Track send without a Room', () => {
     secondEvents.emitRoom!('disconnected');
     await nextTurn();
     expect(outcome).toMatchObject({ done: true, value: { ok: false } });
-    expect(outcome.value?.error).toMatch(/disconnected/);
+    expect(outcome.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(outcome.value?.error?.message).toBe('Room disconnected before the send completed');
     first.dispose();
     second.dispose();
   });
@@ -1380,9 +1454,13 @@ describe('Data Track send without a Room', () => {
     await nextTurn();
 
     expect(before).toMatchObject({ done: true, value: { ok: false } });
-    expect(before.value?.error).toMatch(/publication failed/);
+    expect(before.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(before.value?.error?.message).toBe(
+      'Data track publication failed before the send completed',
+    );
     expect(after).toMatchObject({ done: true, value: { ok: false } });
-    expect(after.value?.error).toMatch(/not published/);
+    expect(after.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(after.value?.error?.message).toBe('Data track is not published to a Room');
     room.dispose();
   });
 
@@ -1399,9 +1477,13 @@ describe('Data Track send without a Room', () => {
     await nextTurn();
 
     expect(before).toMatchObject({ done: true, value: { ok: false } });
-    expect(before.value?.error).toMatch(/publication failed/);
+    expect(before.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(before.value?.error?.message).toBe(
+      'Data track publication failed before the send completed',
+    );
     expect(after).toMatchObject({ done: true, value: { ok: false } });
-    expect(after.value?.error).toMatch(/not published/);
+    expect(after.value?.error).toBeInstanceOf(DataTrackSendError);
+    expect(after.value?.error?.message).toBe('Data track is not published to a Room');
     room.dispose();
   });
 });

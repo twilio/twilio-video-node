@@ -1,3 +1,5 @@
+import type { DataTrackSendError, TwilioError } from './errors.js';
+
 // SID/identity type aliases that document intent at call sites
 // (e.g. `Map<Track.SID, ...>`). These are plain strings, not branded types.
 // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -562,8 +564,13 @@ export interface DataTrackSendResult {
   ok: boolean;
   /** Identifier for this send, unique within the track. */
   messageId: number;
-  /** Why the send failed. Present only when `ok` is `false`. */
-  error?: string;
+  /**
+   * Why the send failed. Present only when `ok` is `false`: a
+   * {@link TrackDataTrackSendBufferFullError} when the send buffer had no room for the message, a
+   * {@link MediaDataTrackFailedError} when the data channel failed, or a {@link DataTrackSendError}
+   * when the track was in no Room, or its Room or publication went away, before the send completed.
+   */
+  error?: TwilioError | DataTrackSendError;
 }
 
 /** Desired render dimensions for a remote video track, used to right-size the publisher's encoding. */
