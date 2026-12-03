@@ -1376,6 +1376,22 @@ describe('native dispatch', () => {
     `);
     expect(stdout, stderr).toBe('settled');
   });
+
+  it('runs nextTick callbacks queued by a promise reaction', () => {
+    const { stdout, stderr } = runScript(`
+      const track = createLocalDataTrack('dispatch');
+      track._attachRoom();
+      track.send('hello').then(() => {
+        process.nextTick(() => {
+          console.log('settled');
+          process.exit(0);
+        });
+      });
+      track._detachRoom();
+      track._settlePendingIfUnpublished('teardown');
+    `);
+    expect(stdout, stderr).toBe('settled');
+  });
 });
 
 describe('createLocalTracks', () => {

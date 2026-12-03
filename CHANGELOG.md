@@ -19,8 +19,8 @@ development only. See the [README](README.md#requirements) for details.
   busy, instead of buffering without limit. When it is full the oldest message is dropped, and the
   process emits a warning with the number dropped.
 - An `await` on an SDK promise, or inside an SDK event listener, now continues before the SDK
-  delivers its next event. On Node.js 26.4.0 and later it could wait until another event or timer
-  fired.
+  delivers its next event. On Node.js 26.4.0 and later it could wait until a timer or another
+  Node.js callback ran.
 
 ## Known Issues
 
