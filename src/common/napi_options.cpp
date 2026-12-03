@@ -13,6 +13,10 @@ bool ThrowFieldType(Napi::Env env, const char* field, const char* expected) {
 
 }  // namespace
 
+uint64_t BpsToKbps(uint64_t bps) {
+    return (bps + 999) / 1000;
+}
+
 bool ReadOptionalString(Napi::Env env, const Napi::Object& options, const char* field,
                         std::optional<std::string>& out) {
     Napi::Value value = options.Get(field);
@@ -58,7 +62,7 @@ bool ReadBitrate(Napi::Env env, const Napi::Object& encodingParameters, const ch
         Napi::RangeError::New(env, std::string("encodingParameters.") + field + " must be a non-negative integer <= Number.MAX_SAFE_INTEGER").ThrowAsJavaScriptException();
         return false;
     }
-    out = static_cast<unsigned long>(d);
+    out = static_cast<unsigned long>(BpsToKbps(static_cast<uint64_t>(d)));
     return true;
 }
 

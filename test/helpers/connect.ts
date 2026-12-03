@@ -87,6 +87,7 @@ type ConnectTrackOptions = Pick<
   | 'networkQuality'
   | 'bandwidthProfile'
   | 'preferredVideoCodecs'
+  | 'encodingParameters'
 >;
 
 async function connectToRoom(
@@ -105,6 +106,7 @@ async function connectToRoom(
     ...('networkQuality' in opts && { networkQuality: opts.networkQuality }),
     ...('bandwidthProfile' in opts && { bandwidthProfile: opts.bandwidthProfile }),
     ...('preferredVideoCodecs' in opts && { preferredVideoCodecs: opts.preferredVideoCodecs }),
+    ...('encodingParameters' in opts && { encodingParameters: opts.encodingParameters }),
   });
 
   const timeoutPromise = new Promise<never>((_, reject) =>

@@ -25,7 +25,13 @@ bool ReadOptionalInt32(Napi::Env env, const Napi::Object& options, const char* f
 bool ReadOptionalBool(Napi::Env env, const Napi::Object& options, const char* field,
                       std::optional<bool>& out);
 
-// Reads an EncodingParameters bitrate. Absent or undefined leaves `out`
+// Converts a bitrate in bits per second, as the public API takes it, to the
+// kilobits per second rtc-cpp reads. Rounds up, so only 0 (the engine's
+// default) maps to 0.
+uint64_t BpsToKbps(uint64_t bps);
+
+// Reads an EncodingParameters bitrate in bits per second and stores it in
+// `out` in kilobits per second (BpsToKbps). Absent or undefined leaves `out`
 // unchanged, and null sets it to 0, the engine's default. Another non-number
 // throws a TypeError, and a number that isn't an integer in
 // [0, Number.MAX_SAFE_INTEGER] throws a RangeError.

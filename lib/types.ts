@@ -316,8 +316,8 @@ export interface IceOptions {
 }
 
 /**
- * Maximum send bitrates, in bits per second. An omitted or `undefined` field keeps its current
- * limit, and `null` resets it to the default.
+ * Maximum send bitrates, in bits per second, rounded up to a multiple of 1000. An omitted or
+ * `undefined` field keeps its current limit, and `null` resets it to the default.
  */
 export interface EncodingParameters {
   /** Ceiling on outgoing audio bitrate, in bits per second. */
@@ -350,7 +350,10 @@ export type VideoContentPreferencesMode = 'auto' | 'manual';
 export interface VideoBandwidthProfileOptions {
   /** How available bandwidth is divided between subscribed video tracks. */
   mode?: BandwidthProfileMode;
-  /** Ceiling on the total incoming video bitrate, in bits per second. */
+  /**
+   * Ceiling on the total incoming video bitrate, in bits per second, rounded up to a multiple of
+   * 1000.
+   */
   maxSubscriptionBitrate?: number;
   /** When the server may stop delivering a subscribed video track to save bandwidth. */
   trackSwitchOffMode?: TrackSwitchOffMode;
