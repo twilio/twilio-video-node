@@ -1740,6 +1740,16 @@ describe('Room.getStats()', () => {
     await cleanup();
   });
 
+  it('rejects a call made after disconnect() but before disconnected fires', async () => {
+    const roomName = uniqueRoom();
+    const { room, cleanup } = await connectToRoom('alice', roomName);
+
+    room.disconnect();
+    expect(room.state).not.toBe('disconnected');
+    await expect(room.getStats()).rejects.toThrow(/disconnected/i);
+    await cleanup();
+  });
+
   it('returns empty stats arrays when no tracks are published', async () => {
     const roomName = uniqueRoom();
     const { connA, connB } = await connectPair(roomName);
@@ -1773,19 +1783,23 @@ describe('Room.getStats()', () => {
   });
 
   // Dispose with stats calls in flight: exercises cancelAll() against a
-  // non-empty observer set. Pending promises are abandoned on dispose (their
-  // rejection is dropped when the async context closes), so they aren't awaited
-  // — the contract is that disposing mid-flight doesn't crash.
+  // non-empty observer set. cleanup() disposes in the same tick, so no native
+  // result can arrive first and every call rejects at dispose().
   it('disposes cleanly while getStats calls are in flight', async () => {
     const roomName = uniqueRoom();
     const { connA, connB } = await connectPair(roomName);
 
-    // Guard against unhandled-rejection noise from the abandoned promises.
-    for (let i = 0; i < 3; i++) connA.room.getStats().catch(() => {});
+    // Handled from the start, so a rejection during cleanup isn't reported as unhandled.
+    const settled = Promise.allSettled(Array.from({ length: 3 }, () => connA.room.getStats()));
 
     try {
       await connA.cleanup();
       expect(connA.room.state).toBe('disconnected');
+      expect((await settled).map(result => result.status)).toEqual([
+        'rejected',
+        'rejected',
+        'rejected',
+      ]);
     } finally {
       await connB.cleanup();
     }

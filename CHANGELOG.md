@@ -64,6 +64,14 @@ development only. See the [README](README.md#requirements) for details.
 - An `await` on an SDK promise, or inside an SDK event listener, now continues before the SDK
   delivers its next event. On Node.js 26.4.0 and later it could wait until a timer or another
   Node.js callback ran.
+- `Room.getStats()` now rejects when the Room disconnects or is disposed while the call is pending.
+  Before, a call made after `disconnect()`, or still pending at `dispose()`, never settled.
+
+## Documentation
+
+- The `TwilioError` reference describes how the SDK reports failures: where each error arrives, how
+  to tell Twilio errors from SDK-local ones, and which misuse throws `TypeError`, `RangeError` or
+  `Error`.
 
 ## Known Issues
 

@@ -1,11 +1,22 @@
 /**
  * Base class for all errors the SDK surfaces from Twilio. Carries a numeric
  * Twilio error `code` alongside the standard `Error` message. Subclasses pin a
- * specific code; an unmatched code is represented by a plain `TwilioError`.
+ * specific code; an unmatched code is represented by a plain `TwilioError`, so
+ * branch on `code` (see {@link ErrorCode}). Don't match on `message`: its text
+ * can change in any release.
  *
- * Errors the SDK raises itself, such as a failed native addon load or a
- * connect timeout, extend `Error` instead and have no `code`. Identify them by
- * class.
+ * Failures arrive as a synchronous throw, a rejection (from {@link connect},
+ * {@link createLocalTracks} and {@link Room.getStats}), an event
+ * (`disconnected`, `reconnecting`, `trackPublicationFailed`,
+ * `trackSubscriptionFailed`), or the result of {@link LocalDataTrack.send}.
+ *
+ * Errors the SDK raises itself, such as a connect timeout, extend `Error`
+ * instead and have no `code`. Identify them by class.
+ *
+ * Misuse, such as a bad argument or a call the current state doesn't allow,
+ * throws a built-in `TypeError`, `RangeError` or `Error` with no `code`, as each
+ * method's `@throws` lists. Any other `Error`, or a `TwilioError` with `code` 0,
+ * is an SDK bug: please report it.
  */
 export class TwilioError extends Error {
   /** The Twilio error code identifying the failure. See {@link ErrorCode} for known values. */
@@ -268,7 +279,10 @@ export class MediaDataTrackFailedError extends defineError(
 // were avoided: a future Twilio code could collide with one, and adding codes
 // later is additive while changing them is not.
 
-/** The native addon could not be loaded for this platform. */
+/**
+ * The native addon could not be loaded for this platform. Raised on import, so
+ * the class can't be loaded to test with `instanceof`: check `error.name`.
+ */
 export class NativeBindingLoadError extends Error {
   constructor(message?: string, options?: { cause?: unknown }) {
     super(message || 'Failed to load the native addon');
@@ -295,8 +309,9 @@ export class H264LibraryLoadError extends Error {
 }
 
 /**
- * The current platform, architecture, or Node version is not supported, or the
- * SDK was imported in a `worker_thread`.
+ * No prebuilt addon exists for this OS and architecture, glibc is older than
+ * 2.38, or the SDK was imported in a `worker_thread`. Raised on import, so the
+ * class can't be loaded to test with `instanceof`: check `error.name`.
  */
 export class UnsupportedPlatformError extends Error {
   constructor(message?: string) {

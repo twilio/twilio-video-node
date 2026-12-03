@@ -383,6 +383,38 @@ describe('Room.getStats', () => {
     } as Partial<NativeRoom>);
     await expect(new Room(native).getStats()).rejects.toThrow('stats failed');
   });
+
+  // The native engine drops a stats request made after disconnect() and never
+  // calls back. Modeled here by a getStats that ignores its callback.
+  const unansweredStats = { getStats() {} } as Partial<NativeRoom>;
+
+  async function settlement(promise: Promise<unknown>): Promise<string> {
+    const pending = new Promise(resolve => setTimeout(resolve, 0, 'pending'));
+    return Promise.race([
+      promise.then(
+        () => 'resolved',
+        () => 'rejected',
+      ),
+      pending,
+    ]) as Promise<string>;
+  }
+
+  it('rejects a call made after disconnect() once disconnected fires', async () => {
+    const native = fakeRoom([], unansweredStats);
+    const room = new Room(native);
+    room.disconnect();
+    const stats = room.getStats();
+    native.emit('disconnected');
+    expect(await settlement(stats)).toBe('rejected');
+    await expect(stats).rejects.toThrow(/disconnected/);
+  });
+
+  it('rejects a call still pending at dispose()', async () => {
+    const room = new Room(fakeRoom([], unansweredStats));
+    const stats = room.getStats();
+    room.dispose();
+    expect(await settlement(stats)).toBe('rejected');
+  });
 });
 
 describe('Room teardown', () => {
