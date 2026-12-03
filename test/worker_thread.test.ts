@@ -27,7 +27,7 @@ const WORKER_HELPER = `
       const { parentPort } = require('node:worker_threads');
       (async () => { \${body} })().then(
         () => parentPort.postMessage('loaded'),
-        e => parentPort.postMessage({ name: e.name, code: e.code, message: e.message }),
+        e => parentPort.postMessage({ name: e.name, message: e.message }),
       );\`;
     return new Promise((resolve, reject) => {
       // Don't inherit --input-type=module, so this code runs as CommonJS.
@@ -51,7 +51,6 @@ function expectWorkerRefused(result: ReturnType<typeof runNode>) {
   const out = JSON.parse(result.stdout);
   expect(out.worker).toEqual({
     name: 'UnsupportedPlatformError',
-    code: 0,
     message: expect.stringMatching(/only be loaded on the main thread/),
   });
   expect(out.connectError).toMatch(/Unknown videoEncodingMode: not-a-mode/);

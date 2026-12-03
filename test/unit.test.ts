@@ -1177,7 +1177,7 @@ describe('wrapDataTrackSend', () => {
     const result = await track.send('hello');
 
     expect(result.error).toBeInstanceOf(TrackDataTrackSendBufferFullError);
-    expect(result.error?.code).toBe(53307);
+    expect((result.error as TwilioError).code).toBe(53307);
     expect(result.error?.message).toBe('Data Track send buffer is full');
   });
 

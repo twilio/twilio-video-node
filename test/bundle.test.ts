@@ -55,7 +55,6 @@ describe('published bundle', () => {
   it('carries the runtime values consumers match on', async () => {
     const esm = await import('../dist/index.mjs');
     expect(esm.ErrorCode.MEDIA_NO_SUPPORTED_CODEC).toBe(53404);
-    expect(esm.SDK_LOCAL_CODE).toBe(0);
     expect(esm.MAX_QUEUE_CEILING).toBe(1024);
   });
 });

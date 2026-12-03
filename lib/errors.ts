@@ -3,10 +3,9 @@
  * Twilio error `code` alongside the standard `Error` message. Subclasses pin a
  * specific code; an unmatched code is represented by a plain `TwilioError`.
  *
- * Errors raised by the SDK itself rather than by Twilio - a failed native
- * binding load, an unsupported runtime, a connect timeout - carry
- * {@link SDK_LOCAL_CODE} (`0`) and are identified by their class, since Twilio
- * has not allocated codes for conditions the service never sees.
+ * Errors the SDK raises itself, such as a failed native addon load or a
+ * connect timeout, extend `Error` instead and have no `code`. Identify them by
+ * class.
  */
 export class TwilioError extends Error {
   /** The Twilio error code identifying the failure. See {@link ErrorCode} for known values. */
@@ -18,13 +17,6 @@ export class TwilioError extends Error {
     this.name = 'TwilioError';
   }
 }
-
-/**
- * The `code` carried by errors the SDK raises locally. These conditions never
- * reach Twilio, so no service code describes them; match on the error class
- * instead.
- */
-export const SDK_LOCAL_CODE = 0;
 
 /**
  * Constructor shape shared by every generated {@link TwilioError} subclass:
@@ -271,24 +263,15 @@ export class MediaDataTrackFailedError extends defineError(
 
 // --- SDK-local conditions ---
 //
-// These never reach Twilio, so no service code describes them. They carry
-// SDK_LOCAL_CODE and are identified by class. Allocating private numeric codes
-// was deliberately avoided: a future Twilio code could collide with one, and
-// adding codes later is additive while changing them is not.
+// These never reach Twilio, so no service code describes them. They extend
+// `Error`, have no `code`, and are identified by class. Private numeric codes
+// were avoided: a future Twilio code could collide with one, and adding codes
+// later is additive while changing them is not.
 
-/**
- * The native addon could not be loaded for this platform.
- *
- * Hand-written rather than generated, like {@link H264LibraryLoadError}, because
- * it takes a `cause`. The static `code` is declared so it satisfies the same
- * {@link TwilioErrorClass} contract as every generated subclass.
- */
-export class NativeBindingLoadError extends TwilioError {
-  /** The code every instance carries: {@link SDK_LOCAL_CODE}. */
-  static readonly code = SDK_LOCAL_CODE;
-
+/** The native addon could not be loaded for this platform. */
+export class NativeBindingLoadError extends Error {
   constructor(message?: string, options?: { cause?: unknown }) {
-    super(SDK_LOCAL_CODE, message || 'Failed to load the native addon');
+    super(message || 'Failed to load the native addon');
     this.name = 'NativeBindingLoadError';
     if (options && 'cause' in options) {
       Object.defineProperty(this, 'cause', { value: options.cause, configurable: true });
@@ -301,12 +284,9 @@ export class NativeBindingLoadError extends TwilioError {
  * or can't be loaded, or it isn't OpenH264 2.7.x. The message carries the
  * dynamic loader's text, and `cause` the underlying error.
  */
-export class H264LibraryLoadError extends TwilioError {
-  /** The code every instance carries: {@link SDK_LOCAL_CODE}. */
-  static readonly code = SDK_LOCAL_CODE;
-
+export class H264LibraryLoadError extends Error {
   constructor(message?: string, options?: { cause?: unknown }) {
-    super(SDK_LOCAL_CODE, message || 'Failed to load the OpenH264 library');
+    super(message || 'Failed to load the OpenH264 library');
     this.name = 'H264LibraryLoadError';
     if (options && 'cause' in options) {
       Object.defineProperty(this, 'cause', { value: options.cause, configurable: true });
@@ -318,36 +298,40 @@ export class H264LibraryLoadError extends TwilioError {
  * The current platform, architecture, or Node version is not supported, or the
  * SDK was imported in a `worker_thread`.
  */
-export class UnsupportedPlatformError extends defineError(
-  'UnsupportedPlatformError',
-  SDK_LOCAL_CODE,
-  'Unsupported platform',
-) {}
+export class UnsupportedPlatformError extends Error {
+  constructor(message?: string) {
+    super(message || 'Unsupported platform');
+    this.name = 'UnsupportedPlatformError';
+  }
+}
 
 /** {@link connect} did not settle within `connectionTimeout`. */
-export class RoomConnectTimeoutError extends defineError(
-  'RoomConnectTimeoutError',
-  SDK_LOCAL_CODE,
-  'Timed out connecting to the Room',
-) {}
+export class RoomConnectTimeoutError extends Error {
+  constructor(message?: string) {
+    super(message || 'Timed out connecting to the Room');
+    this.name = 'RoomConnectTimeoutError';
+  }
+}
 
 /** The media engine could not be created, so {@link connect} could not start. */
-export class MediaEngineLoadError extends defineError(
-  'MediaEngineLoadError',
-  SDK_LOCAL_CODE,
-  'Failed to create the media engine',
-) {}
+export class MediaEngineLoadError extends Error {
+  constructor(message?: string) {
+    super(message || 'Failed to create the media engine');
+    this.name = 'MediaEngineLoadError';
+  }
+}
 
 /**
  * The SDK settled a `LocalDataTrack.send()` itself because no Room could report it: the track was
  * not published, or its Room disconnected or was disposed, its publication failed, or the track was
  * destroyed before the send completed.
  */
-export class DataTrackSendError extends defineError(
-  'DataTrackSendError',
-  SDK_LOCAL_CODE,
-  'Failed to send data track message',
-) {}
+export class DataTrackSendError extends Error {
+  constructor(message?: string) {
+    super(message || 'Failed to send data track message');
+    this.name = 'DataTrackSendError';
+  }
+}
 
 const SUBCLASSES_BY_CODE: Record<number, TwilioErrorClass> = {};
 for (const cls of [

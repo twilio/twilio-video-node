@@ -8,7 +8,6 @@ import {
   isH264Enabled,
   createLocalDataTrack,
   H264LibraryLoadError,
-  SDK_LOCAL_CODE,
 } from '../lib/index.js';
 import { buildStub, loadLocalAddon } from './helpers/openh264.js';
 
@@ -86,7 +85,6 @@ describe('enableH264() refusals', () => {
       error = e;
     }
     expect(error).toBeInstanceOf(H264LibraryLoadError);
-    expect((error as H264LibraryLoadError).code).toBe(SDK_LOCAL_CODE);
     expect((error as H264LibraryLoadError).message).toContain(missing);
     expect((error as Error).cause).toBeInstanceOf(Error);
     expectNothingLoaded();

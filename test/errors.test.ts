@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   TwilioError,
-  SDK_LOCAL_CODE,
   AccessTokenInvalidError,
   AccessTokenHeaderInvalidError,
   AccessTokenIssuerInvalidError,
@@ -43,7 +42,7 @@ import {
 } from '../lib/errors.js';
 import * as errors from '../lib/errors.js';
 
-/** Every exported `TwilioError` subclass, generated or hand-written. */
+/** Every exported `TwilioError` subclass. */
 const EXPORTED_SUBCLASSES = Object.entries(errors).flatMap(([name, value]) =>
   typeof value === 'function' && value.prototype instanceof TwilioError
     ? [[name, value as new () => TwilioError] as const]
@@ -146,54 +145,58 @@ describe('TwilioError base', () => {
 });
 
 describe('every exported error class', () => {
-  it('finds both generated and hand-written subclasses', () => {
-    const found = EXPORTED_SUBCLASSES.map(([, Cls]) => Cls);
-    expect(found).toContain(RoomNotFoundError);
-    expect(found).toContain(NativeBindingLoadError);
-    expect(found).toContain(H264LibraryLoadError);
+  it('finds the generated subclasses', () => {
+    expect(EXPORTED_SUBCLASSES.map(([, Cls]) => Cls)).toContain(RoomNotFoundError);
   });
 
   it.each(EXPORTED_SUBCLASSES)('%s exposes a static code', (_name, Cls) => {
-    // A hand-written subclass must declare `static code` itself to satisfy
-    // TwilioErrorClass; TwilioError has none to inherit.
     const { code } = Cls as unknown as { code: unknown };
     expect(typeof code).toBe('number');
     expect(new Cls().code).toBe(code);
   });
 
-  const twilioCoded = EXPORTED_SUBCLASSES.filter(([, Cls]) => new Cls().code !== SDK_LOCAL_CODE);
-
-  it('finds the Twilio-coded subclasses', () => {
-    expect(twilioCoded.map(([, Cls]) => Cls)).toContain(RoomNotFoundError);
-  });
-
-  it.each(twilioCoded)('%s is what twilioErrorFromCode builds for its code', (_name, Cls) => {
-    // twilioErrorFromCode looks codes up in a hand-written list in
-    // lib/errors.ts; a class left off it comes back as a plain TwilioError.
-    expect(twilioErrorFromCode(new Cls().code)).toBeInstanceOf(Cls);
-  });
+  it.each(EXPORTED_SUBCLASSES)(
+    '%s is what twilioErrorFromCode builds for its code',
+    (_name, Cls) => {
+      // twilioErrorFromCode looks codes up in a hand-written list in
+      // lib/errors.ts; a class left off it comes back as a plain TwilioError.
+      expect(twilioErrorFromCode(new Cls().code)).toBeInstanceOf(Cls);
+    },
+  );
 });
 
 describe('SDK-local errors', () => {
-  it.each([
+  const SDK_LOCAL = [
+    ['NativeBindingLoadError', NativeBindingLoadError],
+    ['H264LibraryLoadError', H264LibraryLoadError],
     ['UnsupportedPlatformError', UnsupportedPlatformError],
     ['RoomConnectTimeoutError', RoomConnectTimeoutError],
     ['DataTrackSendError', DataTrackSendError],
     ['MediaEngineLoadError', MediaEngineLoadError],
-    ['H264LibraryLoadError', H264LibraryLoadError],
-  ] as const)('%s carries the SDK-local code', (name, Cls) => {
+  ] as const;
+
+  it.each(SDK_LOCAL)('%s is an Error but not a TwilioError', (_name, Cls) => {
     const err = new Cls();
-    expect(err).toBeInstanceOf(TwilioError);
-    expect(err.code).toBe(SDK_LOCAL_CODE);
-    expect(err.name).toBe(name);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(TwilioError);
   });
 
-  it('NativeBindingLoadError carries the SDK-local code and preserves a cause', () => {
+  it.each(SDK_LOCAL)('%s has no code', (_name, Cls) => {
+    const err = new Cls();
+    // Also checked by typecheck: the directive fails if any class declares `code`.
+    // @ts-expect-error SDK-local errors have no `code`.
+    void err.code;
+    expect('code' in err).toBe(false);
+    expect('code' in Cls).toBe(false);
+  });
+
+  it.each(SDK_LOCAL)('%s names itself', (name, Cls) => {
+    expect(new Cls().name).toBe(name);
+  });
+
+  it('NativeBindingLoadError preserves a cause', () => {
     const cause = new Error('dlopen failed');
     const err = new NativeBindingLoadError('no binary', { cause });
-    expect(err).toBeInstanceOf(TwilioError);
-    expect(err.code).toBe(SDK_LOCAL_CODE);
-    expect(err.name).toBe('NativeBindingLoadError');
     expect(err.message).toBe('no binary');
     expect((err as Error & { cause?: unknown }).cause).toBe(cause);
   });
@@ -211,8 +214,8 @@ describe('SDK-local errors', () => {
   });
 
   it('are not reachable via twilioErrorFromCode, since code 0 is not a Twilio code', () => {
-    // Code 0 must stay a plain TwilioError: an SDK-local condition is
-    // identified by class, and several share the code.
+    // Code 0 is only the fallback for a payload without a Twilio code; no
+    // class claims it.
     expect(twilioErrorFromCode(0, 'x').constructor).toBe(TwilioError);
   });
 });
