@@ -19,16 +19,19 @@ than waiting for garbage collection. It is not required for correctness. It is
 idempotent, and reading plane data (`y`/`u`/`v`, or `pcm`) after `close()`
 throws. Non-plane metadata stays readable.
 
-## When `write()` returns `false`
+## What `write()` returns
+
+`true` means the frame was accepted into the publish path, not that it was
+sent. The losses that can follow are listed under Observability.
 
 `false` always means the frame was not sent. It never means "buffer full, wait
 for drain" - that is the Node `Writable` convention, and tracks are deliberately
 not presented as Node streams.
 
-| Kind  | `false` means                                                                                                                                                                         |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Video | libwebrtc's adapter rejected the frame: most often the encoder sink has not attached yet (a write before `connect()` resolves), and otherwise rate-limiting or a rejected resolution. |
-| Audio | The write did not fit in the bounded publish queue. Nothing was buffered: a rejected write is never partially published.                                                              |
+| Kind  | `true` means                                  | `false` means                                                                                                                                                                                                                  |
+| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Video | The frame was handed to the encoder.          | libwebrtc's adapter rejected the frame: most often the encoder sink has not attached yet (a write before `connect()` resolves), and otherwise rate-limiting or a rejected resolution.                                          |
+| Audio | The samples were queued for the audio device. | The samples were not queued, for example because the write didn't fit in the bounded publish queue. Treat any `false` as "not sent", not as a full queue. Nothing was buffered: a rejected write is never partially published. |
 
 Invalid input does not return `false`; it throws `TypeError` or `RangeError`.
 The distinction is deliberate: `false` is a runtime condition to react to, an
@@ -97,7 +100,9 @@ applies to it and it cannot be dropped.
 
 ## Observability
 
-Every drop is counted. Nothing is discarded silently anywhere in either path.
+Every `false` from `write()` and every drop in the SDK's receive queues is
+counted. Media lost after `write()` returns `true` isn't counted in
+`WriteStats`; the two sections below list those losses and how to detect them.
 
 | Signal                  | Direction | Shape                                                                                                                  |
 | ----------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -119,6 +124,46 @@ shared by every local audio track in the process; `source.maxQueue` binds that
 same shared device, so the most recent value passed to `createLocalAudioTrack`
 applies to all of them. With one local audio track - the normal case - the
 distinction does not arise.
+
+### Losses after `write()` returns `true`
+
+Nothing reports these per frame.
+
+**Audio.** The audio device takes one 10 ms chunk from the publish queue every
+10 ms, and discards it while no local audio track is being sent. So audio is
+discarded when it's written:
+
+- while no local audio track is published in a connected Room;
+- in the first few hundred milliseconds after the track is published (after
+  `connect()` resolves, or after `trackPublished`), before sending starts. No
+  event marks the start;
+- just before the last audio track is unpublished or its Room disconnects, if
+  it's still queued when sending stops.
+
+Write audio only to a published track. Today, audio written to an unpublished
+local audio track is sent as part of any other local audio track being sent;
+don't rely on this.
+
+**Video.** The encoder can drop a frame `write()` accepted: while it has no
+bandwidth to send at, such as just after the track is published or while the
+Room is reconnecting; when the network or CPU can't keep up with the frame
+rate; and if the encoder fails to start or reports an error. Frames written
+less than 1 ms apart can get the same capture time, and the encoder keeps only
+the first.
+
+### Detecting lost publish media
+
+Call `Room.getStats()` every few seconds and, for each local track, compare
+with the previous call:
+
+- **Video:** if `framesEncoded` keeps falling further behind
+  `getWriteStats().framesWritten` across calls, the encoder is dropping
+  accepted frames.
+- **Audio and video:** `packetsSent` rises only while the track is being sent.
+  An audio track sends packets even when nothing is written, so to keep the
+  start of your audio, write it after `packetsSent` first rises.
+- **Room events:** media written while the Room is `reconnecting` may not be
+  sent, and nothing is sent after `disconnected`.
 
 ## Timestamps
 
