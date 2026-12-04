@@ -11,6 +11,9 @@ dist/
 # Generated API reference (npm run docs)
 docs/
 
+# API Extractor scratch output (npm run api:check)
+temp/
+
 *.node
 *.o
 *.a

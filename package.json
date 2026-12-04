@@ -31,6 +31,8 @@
     "fetch-deps": "node scripts/fetch-deps.js",
     "build:ts": "tsdown",
     "docs": "typedoc",
+    "api:check": "npm run build:ts && api-extractor run",
+    "api:report": "npm run build:ts && api-extractor run --local",
     "test": "vitest run",
     "test:unit": "vitest run --exclude '**/integration.test.ts' --exclude 'test/browser/**' --exclude '**/node_modules/**'",
     "test:integration": "vitest run test/integration.test.ts",
@@ -49,6 +51,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@microsoft/api-extractor": "^7.60.2",
     "@types/node": "^22.0.0",
     "@vitest/coverage-v8": "^4.0.18",
     "cmake-js": "^8.0.0",

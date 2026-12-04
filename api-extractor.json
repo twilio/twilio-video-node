@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/index.d.mts",
+  "newlineKind": "lf",
+  "apiReport": {
+    "enabled": true,
+    // Public classes extend unexported bases (RemoteMediaTrack declares
+    // frames()); without this their inherited members are left out.
+    "includeForgottenExports": true
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  // Otherwise written into dist/, which ships.
+  "tsdocMetadata": { "enabled": false },
+  // The report tracks signatures. Doc comments use TypeDoc syntax, and
+  // `npm run docs` validates their links.
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "none" },
+      "ae-unresolved-link": { "logLevel": "none" }
+    },
+    "tsdocMessageReporting": {
+      "default": { "logLevel": "none" }
+    }
+  }
+}
