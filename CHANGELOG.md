@@ -72,6 +72,9 @@ development only. See the [README](README.md#requirements) for details.
 - The `TwilioError` reference describes how the SDK reports failures: where each error arrives, how
   to tell Twilio errors from SDK-local ones, and which misuse throws `TypeError`, `RangeError` or
   `Error`.
+- `FRAME_CONTRACT.md` no longer says that nothing is discarded silently. It now lists the media
+  that can be lost after `write()` returns `true`, such as audio written in the first few hundred
+  milliseconds after a track is published, and how to detect it with `Room.getStats()`.
 
 ## Known Issues
 

@@ -184,11 +184,14 @@ export interface DeliveryStats {
  * case - the distinction does not arise.
  */
 export interface WriteStats {
-  /** Frames accepted. */
+  /**
+   * Frames `write()` returned `true` for. A frame can still be lost after it is
+   * accepted, so this doesn't count frames sent.
+   */
   framesWritten: number;
   /**
    * Frames `write()` returned `false` for: for video, rejected by libwebrtc's
-   * adapter; for audio, they did not fit in the bounded publish queue.
+   * adapter; for audio, they were not queued (see {@link LocalAudioTrack.write}).
    */
   framesDropped: number;
   /** Current buffered frames. Always `0` for video. */
@@ -457,10 +460,13 @@ export interface LocalVideoTrack {
    * smaller than `stride * height`). Throws `Error` if the track is not bound
    * to a source.
    *
-   * Returns `true` when the frame was forwarded to the encoder sink. Returns
-   * `false` when the frame was dropped - most commonly because the encoder sink
-   * has not attached yet (frames written before `connect()` resolves), but also
-   * when libwebrtc's adapter rate-limits or rejects the frame's resolution.
+   * Returns `true` when the frame was handed to the encoder. The encoder can
+   * still drop it, so `true` doesn't mean the frame was sent.
+   *
+   * Returns `false` when the frame was dropped - most commonly because the
+   * encoder sink has not attached yet (frames written before `connect()`
+   * resolves), but also when libwebrtc's adapter rate-limits or rejects the
+   * frame's resolution.
    * Every `false` is counted in {@link LocalVideoTrack.getWriteStats}.
    */
   write(frame: VideoFrameInput): boolean;
@@ -489,11 +495,16 @@ export interface LocalAudioTrack {
    * non-integer `frames`, `pcm` shorter than `frames`, non-numeric timestamp).
    * Throws `Error` if the track is not bound to a source.
    *
-   * Returns `true` when the samples were enqueued, `false` when they did not
-   * fit in the bounded publish queue. A rejected write buffers nothing, so a
-   * write is never partially published; a single write larger than
-   * `source.maxQueue` can never fit. Every `false` is counted in
-   * {@link LocalAudioTrack.getWriteStats}.
+   * Returns `true` when the samples were queued, `false` when they were not,
+   * for example because they didn't fit in the bounded publish queue. Treat any
+   * `false` as "not sent", not as an error, and don't assume it means the queue
+   * is full. Queued audio is discarded while no local audio track is being sent,
+   * including the first few hundred milliseconds after the track is published,
+   * so `true` doesn't mean the samples were sent.
+   *
+   * A rejected write buffers nothing, so a write is never partially published;
+   * a single write larger than `source.maxQueue` can never fit. Every `false`
+   * is counted in {@link LocalAudioTrack.getWriteStats}.
    *
    * `timestamp` is observability-only on this path: audio publish is FIFO, so
    * it feeds {@link WriteStats.lastTimestamp} and
