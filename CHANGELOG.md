@@ -86,6 +86,11 @@ development only. See the [README](README.md#requirements) for details.
   `MediaClientRemoteDescFailedError` (53402). To avoid it, also pass an audio track to `connect()`,
   or publish the video with `publishTrack()` after `connect()` resolves. Joining again with the
   same tracks fails the same way.
+- All local audio tracks in a process share one publish queue. Every enabled audio track being
+  sent, in every Room, sends the samples written to any local audio track, including a disabled
+  one, and `clearBuffer()` on any track drops all queued samples. Use one local audio track per
+  process. To send the same audio to several Rooms, publish that track in each. To send different
+  audio, use a separate process for each Room.
 
 # 1.0.0-rc.4 (November 18, 2026)
 

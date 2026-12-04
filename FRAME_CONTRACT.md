@@ -125,6 +125,11 @@ same shared device, so the most recent value passed to `createLocalAudioTrack`
 applies to all of them. With one local audio track - the normal case - the
 distinction does not arise.
 
+Samples are shared too. Every enabled audio track being sent, in every Room,
+sends the samples written to any local audio track, including a disabled one,
+and `clearBuffer()` drops all queued samples. Use one local audio track per
+process.
+
 ### Losses after `write()` returns `true`
 
 Nothing reports these per frame.
@@ -140,9 +145,7 @@ discarded when it's written:
 - just before the last audio track is unpublished or its Room disconnects, if
   it's still queued when sending stops.
 
-Write audio only to a published track. Today, audio written to an unpublished
-local audio track is sent as part of any other local audio track being sent;
-don't rely on this.
+Write audio only to a published track.
 
 **Video.** The encoder can drop a frame `write()` accepted: while it has no
 bandwidth to send at, such as just after the track is published or while the

@@ -581,6 +581,11 @@ function validateAudioSource(source: RawAudioSourceOptions): void {
  * @returns The created {@link LocalAudioTrack}.
  * @throws {TypeError} If `options.name` is provided and is not a non-empty string.
  *
+ * @remarks
+ * Use one local audio track per process. All local audio tracks share one
+ * publish queue, so every enabled track being sent, in every Room, sends the
+ * samples written to any of them.
+ *
  * @example
  * // Create a track and connect with it.
  * const audioTrack = createLocalAudioTrack('microphone');
