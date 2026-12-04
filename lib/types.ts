@@ -513,7 +513,10 @@ export interface LocalAudioTrack {
   write(frame: AudioFrameInput): boolean;
   /** Publish-side counters for this track. */
   getWriteStats(): WriteStats;
-  /** Drop any buffered, not-yet-sent audio samples. Use to discard stale audio before resuming. */
+  /**
+   * Drop any buffered, not-yet-sent audio samples. Use to discard stale audio before resuming.
+   * This also drops samples written to other local audio tracks in the process.
+   */
   clearBuffer(): void;
 }
 
