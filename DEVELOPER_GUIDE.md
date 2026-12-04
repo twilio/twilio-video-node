@@ -126,19 +126,23 @@ npm run build:ts
 Unit tests need the native addon built; integration tests additionally need the
 credentials in [section 4](#4-credentials) and reach the live Twilio service.
 
-| Script                     | Description                                                               |
-| -------------------------- | ------------------------------------------------------------------------- |
-| `npm run test:unit`        | Unit suite (requires the native addon)                                    |
-| `npm run test:unit:pure`   | The subset that does not load the addon                                   |
-| `npm run test:coverage`    | Unit suite with the coverage thresholds CI enforces                       |
-| `npm run test:integration` | End-to-end suite against live Twilio rooms                                |
-| `npm run test:browser`     | Interop tests with a headless Google Chrome participant                   |
-| `npm test`                 | Everything - needs the credentials in section 4 and Google Chrome         |
-| `npm run lint`             | ESLint                                                                    |
-| `npm run format:check`     | Prettier, check only (`npm run format` writes)                            |
-| `npm run typecheck`        | `tsc --noEmit` over lib and tests (run `npm run build:ts` first)          |
-| `npm run check:examples`   | Syntax-checks the examples and typechecks them against the built `.d.cts` |
-| `npm run docs`             | TypeDoc API reference into `docs/`                                        |
+| Script                     | Description                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------- |
+| `npm run test:unit`        | Unit suite (requires the native addon)                                              |
+| `npm run test:unit:pure`   | The subset that does not load the addon                                             |
+| `npm run test:coverage`    | Unit suite with the coverage thresholds CI enforces                                 |
+| `npm run test:integration` | End-to-end suite against live Twilio rooms                                          |
+| `npm run test:browser`     | Interop tests with a headless Google Chrome participant                             |
+| `npm test`                 | Everything - needs the credentials in section 4 and Google Chrome                   |
+| `npm run lint`             | ESLint                                                                              |
+| `npm run format:check`     | Prettier, check only (`npm run format` writes)                                      |
+| `npm run typecheck`        | `tsc --noEmit` over lib and tests (run `npm run build:ts` first)                    |
+| `npm run check:examples`   | Syntax-checks the examples and typechecks them against the built `.d.cts`           |
+| `npm run docs`             | TypeDoc API reference into `docs/`                                                  |
+| `npm run api:check`        | Builds `dist/` and fails if the public API differs from `etc/video-node-sdk.api.md` |
+| `npm run api:report`       | Builds `dist/` and rewrites `etc/video-node-sdk.api.md`                             |
+
+`etc/video-node-sdk.api.md` is the public API as [API Extractor](https://api-extractor.com/) reads it from the built declarations. CI runs `npm run api:check`. When a change to the public API is intended, run `npm run api:report` and commit the updated report, so the change shows in the PR diff.
 
 `npm run test:browser` needs Google Chrome installed and the same credentials as `test:integration`.
 
