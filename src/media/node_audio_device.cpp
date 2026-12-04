@@ -13,10 +13,10 @@ NodeAudioDevice::~NodeAudioDevice() {
     Terminate();
 }
 
-rtc::scoped_refptr<NodeAudioDevice> NodeAudioDevice::Create(
+webrtc::scoped_refptr<NodeAudioDevice> NodeAudioDevice::Create(
     webrtc::TaskQueueFactory* task_queue_factory) {
-    return rtc::scoped_refptr<NodeAudioDevice>(
-        new rtc::RefCountedObject<NodeAudioDevice>(task_queue_factory));
+    return webrtc::scoped_refptr<NodeAudioDevice>(
+        new webrtc::RefCountedObject<NodeAudioDevice>(task_queue_factory));
 }
 
 bool NodeAudioDevice::PushRecordingData(const int16_t* data, size_t num_frames) {
@@ -66,7 +66,7 @@ int32_t NodeAudioDevice::Init() {
 
     // Start repeating task outside lock to avoid deadlock
     // (the lambda also acquires mutex_).
-    rtc::scoped_refptr<NodeAudioDevice> self(this);
+    webrtc::scoped_refptr<NodeAudioDevice> self(this);
     webrtc::RepeatingTaskHandle::Start(audio_queue_.get(), [self]() {
         // --- Recording: always emit one 10ms frame (real data or silence) ---
         int16_t frame[kSamplesPer10Ms] = {};

@@ -25,7 +25,7 @@ private:
     Napi::Value CreateDataTrack(const Napi::CallbackInfo& info);
 
     std::shared_ptr<twilio::media::MediaFactory> factory_;
-    rtc::scoped_refptr<NodeAudioDevice> adm_;
+    webrtc::scoped_refptr<NodeAudioDevice> adm_;
 };
 
 }

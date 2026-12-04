@@ -9,7 +9,7 @@
 | Node.js       | >= 24.0.0                              | `nvm install 24`         | `nvm install 24`                  |
 | CMake         | >= 3.15                                | `brew install cmake`     | `apt-get install cmake`           |
 | Maven         | >= 3.8                                 | `brew install maven`     | `apt-get install maven`           |
-| C++ toolchain | C++17 (clang++ on macOS, g++ on Linux) | Xcode Command Line Tools | `apt-get install build-essential` |
+| C++ toolchain | C++20 (clang++ on macOS, g++ on Linux) | Xcode Command Line Tools | `apt-get install build-essential` |
 
 ### Linux: X11 development libraries
 

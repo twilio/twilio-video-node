@@ -49,7 +49,7 @@ MediaFactoryWrap::MediaFactoryWrap(const Napi::CallbackInfo& info)
     auto options = std::make_unique<twilio::media::MediaOptions>();
     options->audio_device_factory = [this](webrtc::TaskQueueFactory* task_queue_factory) {
         adm_ = NodeAudioDevice::Create(task_queue_factory);
-        return rtc::scoped_refptr<webrtc::AudioDeviceModule>(adm_);
+        return webrtc::scoped_refptr<webrtc::AudioDeviceModule>(adm_);
     };
     if (auto codecs = CreateOpenH264Factories()) {
         options->rtc_video_encoder_factory = std::move(codecs->encoder);

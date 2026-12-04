@@ -9,7 +9,7 @@ namespace twilio_video_node {
 
 // --- PushableAudioSource ---
 
-PushableAudioSource::PushableAudioSource(rtc::scoped_refptr<NodeAudioDevice> adm)
+PushableAudioSource::PushableAudioSource(webrtc::scoped_refptr<NodeAudioDevice> adm)
     : adm_(std::move(adm)) {
 }
 
@@ -71,10 +71,10 @@ void LocalAudioTrackWrap::Init(Napi::Env env, Napi::Object exports) {
 Napi::Object LocalAudioTrackWrap::NewInstance(Napi::Env env,
                                                std::shared_ptr<twilio::media::MediaFactory> factory,
                                                const twilio::media::AudioTrackOptions& options,
-                                               rtc::scoped_refptr<NodeAudioDevice> adm) {
+                                               webrtc::scoped_refptr<NodeAudioDevice> adm) {
     Napi::EscapableHandleScope scope(env);
 
-    auto source = rtc::make_ref_counted<PushableAudioSource>(std::move(adm));
+    auto source = webrtc::make_ref_counted<PushableAudioSource>(std::move(adm));
     auto track = factory->createAudioTrack(source, options);
 
     Napi::Object obj = constructor_.New({});
@@ -159,7 +159,7 @@ Napi::Value LocalAudioTrackWrap::Write(const Napi::CallbackInfo& info) {
     }
 
     // Optional timestamp, microseconds, same contract as the video path.
-    int64_t timestampUs = rtc::TimeMicros();
+    int64_t timestampUs = webrtc::TimeMicros();
     if (frame.Has("timestamp") && !frame.Get("timestamp").IsUndefined()) {
         Napi::Value tsVal = frame.Get("timestamp");
         if (!tsVal.IsNumber()) {

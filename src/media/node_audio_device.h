@@ -25,7 +25,7 @@ public:
     static constexpr int kChannels = 1;
     static constexpr int kBitsPerSample = 16;
 
-    static rtc::scoped_refptr<NodeAudioDevice> Create(
+    static webrtc::scoped_refptr<NodeAudioDevice> Create(
         webrtc::TaskQueueFactory* task_queue_factory);
 
     // Default publish-queue bound, in 10 ms chunks: 50 chunks = ~500 ms.

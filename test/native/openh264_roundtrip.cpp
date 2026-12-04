@@ -4,7 +4,7 @@
 // can't: the library is never committed, cached or baked into an image.
 //
 // Build and run on Linux x64, from the repository root:
-//   g++ -std=c++17 -O2 -Isrc -Ithird_party/openh264/include test/native/openh264_roundtrip.cpp src/media/openh264_loader.cpp -ldl -o /tmp/openh264_roundtrip
+//   g++ -std=c++20 -O2 -Isrc -Ithird_party/openh264/include test/native/openh264_roundtrip.cpp src/media/openh264_loader.cpp -ldl -o /tmp/openh264_roundtrip
 //   /tmp/openh264_roundtrip /path/to/libopenh264.so
 //
 // Exits 0 when every frame round-trips, 1 when the round trip fails, and 2

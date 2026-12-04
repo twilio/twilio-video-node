@@ -47,7 +47,9 @@ development only. See the [README](README.md#requirements) for details.
 
 ## Bug Fixes
 
-- Updated the bundled Twilio Video SDK for C++ to 7.2.4, which includes a WebRTC security fix.
+- Updated the bundled Twilio Video SDK for C++ to 8.0.0, which includes a WebRTC security fix.
+- `Room.isRecording` no longer flips back, and `recordingStarted` or `recordingStopped` no longer
+  fires twice, when a late signaling update carries an older recording state.
 - `LocalParticipant.setEncodingParameters()` with `maxVideoBitrate` on a Room connected with
   `videoEncodingMode: 'auto'` now throws `TypeError` instead of terminating the process.
 - `LocalParticipant.setEncodingParameters()` now checks `maxAudioBitrate` and `maxVideoBitrate`

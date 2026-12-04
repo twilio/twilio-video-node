@@ -109,7 +109,7 @@ Napi::Value RemoteVideoTrackWrap::AttachFrameSink(const Napi::CallbackInfo& info
     if (track_) {
         auto webrtcTrack = track_->getWebRtcTrack();
         if (webrtcTrack) {
-            rtc::VideoSinkWants wants;
+            webrtc::VideoSinkWants wants;
             webrtcTrack->AddOrUpdateSink(frameSink_.get(), wants);
         }
     }
