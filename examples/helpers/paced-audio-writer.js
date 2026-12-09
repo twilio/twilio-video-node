@@ -1,19 +1,19 @@
 // Drift-compensated pacing for a pushable LocalAudioTrack.
 //
-// A LocalAudioTrack is a push source: it transmits exactly what write() is
-// handed, with no notion of "play silence when idle". Naively writing one 10 ms
-// frame per setInterval tick drifts — Node timers fire slightly late, so the
-// track is fed just under 48 kHz and the native buffer periodically underruns,
-// which is audible as clicking.
+// The audio device takes one 10 ms frame from the track's publish queue every
+// 10 ms and sends silence for whatever the queue can't fill. Naively writing
+// one 10 ms frame per setInterval tick drifts: Node timers fire slightly late,
+// so the track is fed just under 48 kHz, the queue periodically runs dry, and
+// the silence filling the gaps is audible as clicking.
 //
 // This writer paces by wall-clock instead. Each tick it emits as many 10 ms
 // frames as elapsed real time says it owes, keeping a small lead as a cushion
 // and capping per-tick output so a GC pause can't trigger a burst. As a result
 // the average output rate is exactly 48 kHz regardless of timer jitter.
 //
-// Audio to play is supplied with enqueue(); when the queue is empty the writer
-// emits silence to keep the track warm and the pacing clock continuous. clear()
-// drops queued audio instantly, which is what barge-in needs.
+// Audio to play is supplied with enqueue(); when nothing is enqueued the writer
+// writes silence, so the track's queue keeps its cushion and the pacing clock
+// stays continuous. clear() drops queued audio instantly, which is what barge-in needs.
 //
 // write() returns false when a frame does not fit in the track's publish queue.
 // At this cadence that should never happen, so rejectedFrames() is a health
@@ -56,7 +56,7 @@ function createPacedWriter(audioTrack) {
       pending = Buffer.alloc(0);
       audioSamplesPlayed += tail.length / 2;
     } else {
-      frame = silence; // keep the track alive when idle
+      frame = silence; // keep the cushion full when idle
     }
     if (!audioTrack.write({ pcm: frame, frames: FRAME_SAMPLES })) rejectedFrames++;
   }
