@@ -331,18 +331,21 @@ jobs:
           RTC_CPP_ARTIFACTORY_TOKEN: ${{ steps.rtc-cpp-token.outputs.token }}
         run: npm run fetch-deps
 
-      # CMakeLists links these on Linux; the runner image does not carry them.
-      - name: Install X11 development libraries
+      # Builds, strips, and copies to prebuilds/<platform>/.
+      - name: Build and package the addon
+        if: ${{ runner.os == 'macOS' }}
+        run: npm run package
+      - name: Build and package the addon in Ubuntu 24.04
+        if: ${{ runner.os == 'Linux' }}
+        run: scripts/build-linux-addon.sh package
+      # The addon links these on Linux, and the load check below runs on the runner.
+      - name: Install X11 libraries
         if: ${{ runner.os == 'Linux' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libx11-dev libxext-dev libxdamage-dev libxfixes-dev \
-            libxcomposite-dev libxrandr-dev libxtst-dev
-
-      # Builds, strips, and copies to prebuilds/<platform>/.
-      - name: Build and package the addon
-        run: npm run package
+            libx11-6 libxext6 libxdamage1 libxfixes3 \
+            libxcomposite1 libxrandr2 libxtst6
 
       - name: Verify the binary
         env:

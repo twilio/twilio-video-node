@@ -127,17 +127,20 @@ jobs:
         env:
           RTC_CPP_ARTIFACTORY_TOKEN: ${{ steps.rtc-cpp-token.outputs.token }}
         run: npm run fetch-deps
-      # CMakeLists links these on Linux; the runner image does not carry them.
-      - name: Install X11 development libraries
+      # The addon links these on Linux, and the tests load it on the runner.
+      - name: Install X11 libraries
         if: ${{ matrix.native && runner.os == 'Linux' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libx11-dev libxext-dev libxdamage-dev libxfixes-dev \
-            libxcomposite-dev libxrandr-dev libxtst-dev
+            libx11-6 libxext6 libxdamage1 libxfixes3 \
+            libxcomposite1 libxrandr2 libxtst6
       - name: Build native addon
-        if: ${{ matrix.native }}
+        if: ${{ matrix.native && runner.os == 'macOS' }}
         run: npm run build
+      - name: Build native addon in Ubuntu 24.04
+        if: ${{ matrix.native && runner.os == 'Linux' }}
+        run: scripts/build-linux-addon.sh build
       - name: Verify DT_NEEDED and ABI floors
         if: ${{ matrix.native && runner.os == 'Linux' }}
         run: scripts/check-linux-abi.sh build/Release/twilio_video_sdk_node.node
