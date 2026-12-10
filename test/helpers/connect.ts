@@ -88,6 +88,7 @@ type ConnectTrackOptions = Pick<
   | 'bandwidthProfile'
   | 'preferredVideoCodecs'
   | 'encodingParameters'
+  | 'enableAutomaticSubscription'
 >;
 
 async function connectToRoom(
@@ -107,6 +108,9 @@ async function connectToRoom(
     ...('bandwidthProfile' in opts && { bandwidthProfile: opts.bandwidthProfile }),
     ...('preferredVideoCodecs' in opts && { preferredVideoCodecs: opts.preferredVideoCodecs }),
     ...('encodingParameters' in opts && { encodingParameters: opts.encodingParameters }),
+    ...('enableAutomaticSubscription' in opts && {
+      enableAutomaticSubscription: opts.enableAutomaticSubscription,
+    }),
   });
 
   const timeoutPromise = new Promise<never>((_, reject) =>

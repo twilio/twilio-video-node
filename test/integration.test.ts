@@ -1568,6 +1568,48 @@ describe('Late joiner into a populated room', () => {
   });
 });
 
+describe('enableAutomaticSubscription: false', () => {
+  it("subscribes to none of a peer's audio, video or data tracks", async () => {
+    const roomName = uniqueRoom();
+    const connA = await connectToRoom('alice', roomName, {
+      videoTracks: [createLocalVideoTrack('no-auto-cam')],
+      audioTracks: [createLocalAudioTrack('no-auto-mic')],
+      dataTracks: [createLocalDataTrack('no-auto-data')],
+    });
+    const connB = await connectToRoom('bob', roomName, { enableAutomaticSubscription: false });
+    const bobEvents: string[] = [];
+    connB.room.on('trackSubscribed', track => bobEvents.push(`trackSubscribed ${track.kind}`));
+    connB.room.on('trackSubscriptionFailed', (_e, pub) =>
+      bobEvents.push(`trackSubscriptionFailed ${pub.kind}`),
+    );
+    // Carol joins after Bob with the default, so once she is subscribed to all
+    // three tracks Bob has had at least as long to subscribe.
+    const connC = await connectToRoom('carol', roomName);
+
+    try {
+      const aliceForCarol = [...connC.room.participants.values()].find(p => p.identity === 'alice');
+      expect(aliceForCarol, 'carol sees alice').toBeDefined();
+      await waitForSubscribed(aliceForCarol!, 3, TIMEOUT.subscribe);
+
+      const aliceForBob = [...connB.room.participants.values()].find(p => p.identity === 'alice');
+      expect(aliceForBob, 'bob sees alice').toBeDefined();
+      const pubs = [...aliceForBob!.tracks.values()];
+      expect(pubs.map(p => p.kind).toSorted(), 'publications bob sees').toEqual([
+        'audio',
+        'data',
+        'video',
+      ]);
+      expect(
+        pubs.filter(p => p.isSubscribed).map(p => p.kind),
+        'kinds bob is subscribed to',
+      ).toEqual([]);
+      expect(bobEvents).toEqual([]);
+    } finally {
+      await Promise.all([connA.cleanup(), connB.cleanup(), connC.cleanup()]);
+    }
+  });
+});
+
 describe('RemoteTrackPublication', () => {
   it('remote videoTracks Map has publication with correct properties after subscription', async () => {
     const roomName = uniqueRoom();

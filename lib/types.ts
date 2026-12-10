@@ -401,7 +401,12 @@ export interface ConnectOptions {
   dataTracks?: LocalDataTrack[];
   /** Enable Twilio Insights telemetry for this Room. */
   enableInsights?: boolean;
-  /** Automatically subscribe to remote participants' tracks. When `false`, tracks must be subscribed to explicitly. */
+  /**
+   * Subscribe to remote participants' tracks automatically. Defaults to `true`. When `false`, the
+   * participant is subscribed to no remote audio, video or data track, and this SDK has no method
+   * to subscribe. To receive tracks, update the participant's subscribe rules with the
+   * [Track Subscriptions REST API](https://www.twilio.com/docs/video/api/track-subscriptions).
+   */
   enableAutomaticSubscription?: boolean;
   /** Enable dominant-speaker detection, which powers {@link Room.dominantSpeaker} and the `dominantSpeakerChanged` event. */
   enableDominantSpeaker?: boolean;

@@ -1,6 +1,14 @@
 This SDK is currently in beta. It supports Linux x86-64, and macOS 26+ on arm64 for local
 development only. See the [README](README.md#requirements) for details.
 
+# 1.0.0 (In Progress)
+
+## Documentation
+
+- The `enableAutomaticSubscription` reference now says that with `false` no remote track is
+  subscribed until you update the participant's subscribe rules with the Track Subscriptions REST
+  API. It used to say tracks must be subscribed to explicitly, but the SDK has no method for that.
+
 # 1.0.0-rc.5 (December 4, 2026)
 
 ## Breaking Changes
