@@ -18,7 +18,7 @@ The SDK provides no PHI-aware primitives: no tagging, redaction, retention contr
 
 ## Retention
 
-The SDK does not persist media. Frames are delivered to the application and released; nothing is written to disk. The only filesystem access is reading `package.json` and locating the prebuilt native addon at load time.
+The SDK does not store media. Frames are delivered to the application and released; nothing is written to disk. The SDK's JavaScript and addon code access the filesystem only to read `package.json` and locate the prebuilt native addon at load time, and to load the OpenH264 library passed to `enableH264()`.
 
 Observed: no media write path exists in either the JavaScript or the native layer.
 

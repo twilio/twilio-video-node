@@ -76,7 +76,10 @@ export interface VideoFrame {
   u: I420Plane;
   /** Red-difference chrominance plane, half resolution in each dimension. */
   v: I420Plane;
-  /** Local receive time, in **microseconds** on a monotonic clock. */
+  /**
+   * Local time WebRTC scheduled the frame to render, in **microseconds** on a monotonic
+   * clock. On macOS that clock differs from the one `AudioFrame.timestamp` uses.
+   */
   timestamp: number;
   /** When the sender captured the frame, in microseconds, if the sender reported it. */
   captureTimestamp?: number;
@@ -87,9 +90,9 @@ export interface VideoFrame {
   /** Clockwise rotation to apply on display, in degrees. */
   rotation?: 0 | 90 | 180 | 270;
   /**
-   * Optional deterministic-release hint. Not required for correctness - the
-   * frame is an owned copy and GC reclaims it - but calling it releases the
-   * plane buffers promptly. Idempotent; reading plane data after `close()`
+   * Optional release hint. Not required for correctness - the
+   * frame is an owned copy and GC reclaims it - but calling it lets GC reclaim
+   * the plane buffers while the frame is still held. Idempotent; reading plane data after `close()`
    * throws.
    */
   close?(): void;
@@ -119,13 +122,13 @@ export interface AudioFrame {
   pcm: Buffer;
   /** Local receive time, in **microseconds** on a monotonic clock. */
   timestamp: number;
-  /** When the sender captured the frame, in microseconds, if reported. */
+  /** Not set on audio frames. */
   captureTimestamp?: number;
-  /** RTP timestamp from the packet that carried this frame, if available. */
+  /** Not set on audio frames. */
   rtpTimestamp?: number;
   /** SDK-generated monotonic per-track counter, for gap and drop detection. */
   frameId: number;
-  /** Optional deterministic-release hint. Idempotent; reading `pcm` after `close()` throws. */
+  /** Optional release hint. Idempotent; reading `pcm` after `close()` throws. */
   close?(): void;
 }
 
