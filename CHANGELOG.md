@@ -3,6 +3,12 @@ development only. See the [README](README.md#requirements) for details.
 
 # 1.0.0 (In Progress)
 
+## Bug Fixes
+
+- `RemoteVideoTrack.frames({ mode: 'queue' })` without `maxQueue` now queues up to 10 frames, as
+  documented, instead of 1. At 720p this can use about 26 MB per stream: up to 10 frames in native
+  memory and 10 in JavaScript. Pass `maxQueue` to set a smaller bound.
+
 ## Documentation
 
 - The `enableAutomaticSubscription` reference now says that with `false` no remote track is
