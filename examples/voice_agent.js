@@ -31,6 +31,7 @@ const { connect, createLocalAudioTrack } = require('./helpers/sdk');
 const { generateToken } = require('./helpers/token');
 const { createDownsampler, createUpsampler } = require('./helpers/audio-resampler');
 const { createPacedWriter, SAMPLE_RATE } = require('./helpers/paced-audio-writer');
+const { waitForAudioSending } = require('./helpers/wait-for-audio-sending');
 
 const ROOM_NAME = process.argv[2] || 'voice-agent-room';
 const IDENTITY = 'voice-agent';
@@ -324,6 +325,8 @@ async function main() {
   });
   console.log('Connected! Room:', room.name, 'SID:', room.sid);
 
+  // Wait for sending to start, so the greeting isn't clipped.
+  await waitForAudioSending(room);
   const agent = new VoiceAgent(audioTrack);
   agent.start();
 
