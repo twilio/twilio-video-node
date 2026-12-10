@@ -15,10 +15,10 @@ export const MAX_QUEUE_CEILING = 1024;
 /** Per-kind defaults: video keeps only the newest frame, audio smooths a little jitter. */
 export const DEFAULTS: Record<
   'video' | 'audio',
-  Required<Omit<FrameDeliveryOptions, 'drop'>> & { drop: 'oldest' | 'newest' }
+  Required<Omit<FrameDeliveryOptions, 'drop' | 'maxQueue'>> & { drop: 'oldest' | 'newest' }
 > = {
-  video: { mode: 'latest', maxQueue: 1, drop: 'oldest' },
-  audio: { mode: 'queue', maxQueue: 10, drop: 'oldest' },
+  video: { mode: 'latest', drop: 'oldest' },
+  audio: { mode: 'queue', drop: 'oldest' },
 };
 
 /** How long drops are batched before a `frameDropped` event is emitted. */
@@ -57,7 +57,7 @@ export function resolveOptions(
 
   let maxQueue: number;
   if (options.maxQueue === undefined) {
-    maxQueue = mode === 'latest' ? 1 : d.maxQueue;
+    maxQueue = mode === 'latest' ? 1 : 10;
   } else {
     if (!isPositiveInt(options.maxQueue)) {
       throw new RangeError(`maxQueue must be a positive integer; got ${String(options.maxQueue)}`);

@@ -140,6 +140,24 @@ describe('RemoteVideoTrack.frames', () => {
     expect(native.lastDepth).toBe(8);
   });
 
+  it("bounds the native sink at 10 for mode 'queue' without maxQueue", () => {
+    const native = fakeNativeVideo();
+    const track = new RemoteVideoTrack(native as never);
+    track.frames({ mode: 'queue' });
+    expect(native.lastDepth).toBe(10);
+  });
+
+  it("keeps the newest 10 frames for mode 'queue' without maxQueue", async () => {
+    const native = fakeNativeVideo();
+    const track = new RemoteVideoTrack(native as never);
+    const it = track.frames({ mode: 'queue' });
+
+    for (let id = 1; id <= 11; id++) native.emit?.(videoFrame(id));
+
+    // Frame 1 is dropped; a 1-deep queue would yield frame 11 here.
+    expect(((await it.next()).value as VideoFrame).frameId).toBe(2);
+  });
+
   it('enforces a single receiver per track', () => {
     const track = new RemoteVideoTrack(fakeNativeVideo() as never);
     track.frames();
