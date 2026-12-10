@@ -133,6 +133,9 @@ Call `room.dispose()` when you are done with a Room. Until you do, the Node.js p
   one, and `clearBuffer()` on any track drops all queued samples. Use one local audio track per
   process. To send the same audio to several Rooms, publish that track in each. To send different
   audio, use a separate process for each Room.
+- With `enableAutomaticSubscription: false`, the participant is subscribed to no remote tracks, and
+  the SDK has no method to subscribe. To receive tracks, update the participant's subscribe rules with
+  the [Track Subscriptions REST API](https://www.twilio.com/docs/video/api/track-subscriptions).
 
 ## Further reading
 
