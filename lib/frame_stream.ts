@@ -30,8 +30,9 @@ function isPositiveInt(v: unknown): v is number {
 
 /**
  * Normalize and validate {@link FrameDeliveryOptions} against the per-kind
- * defaults. `mode: 'latest'` pins `maxQueue` to 1 unless the caller asked for
- * more, since "keep only the most recent frame" is what 'latest' means.
+ * defaults. `mode: 'latest'` always resolves to `maxQueue` 1 and drop
+ * `'oldest'`, since "keep only the most recent frame" is what 'latest' means.
+ * The caller's `maxQueue` and `drop` are still validated.
  *
  * @throws {TypeError} If `mode` or `drop` is not one of the allowed values.
  * @throws {RangeError} If `maxQueue` is not a positive integer within {@link MAX_QUEUE_CEILING}.
@@ -57,7 +58,7 @@ export function resolveOptions(
 
   let maxQueue: number;
   if (options.maxQueue === undefined) {
-    maxQueue = mode === 'latest' ? 1 : 10;
+    maxQueue = 10;
   } else {
     if (!isPositiveInt(options.maxQueue)) {
       throw new RangeError(`maxQueue must be a positive integer; got ${String(options.maxQueue)}`);
@@ -70,6 +71,7 @@ export function resolveOptions(
     maxQueue = options.maxQueue;
   }
 
+  if (mode === 'latest') return { mode, maxQueue: 1, drop: 'oldest' };
   return { mode, maxQueue, drop };
 }
 

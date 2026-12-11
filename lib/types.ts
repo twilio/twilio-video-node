@@ -144,7 +144,7 @@ export type BackpressureMode = 'latest' | 'queue';
 export interface FrameDeliveryOptions {
   /** Defaults to `latest` for video, `queue` for audio. */
   mode?: BackpressureMode;
-  /** Queue bound. Defaults to 1 for `latest`, 10 for `queue`. Capped at 1024. */
+  /** Queue bound for `mode: 'queue'`. Defaults to 10. Capped at 1024. `latest` always keeps 1. */
   maxQueue?: number;
   /** Which frame to shed when full. Only meaningful for `mode: 'queue'`. Defaults to `oldest`. */
   drop?: 'oldest' | 'newest';
