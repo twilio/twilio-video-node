@@ -14,6 +14,11 @@ development only. See the [README](README.md#requirements) for details.
 - The `enableAutomaticSubscription` reference now says that with `false` no remote track is
   subscribed until you update the participant's subscribe rules with the Track Subscriptions REST
   API. It used to say tracks must be subscribed to explicitly, but the SDK has no method for that.
+- Corrected docs that didn't match the SDK. `close()` on a received frame is optional and only
+  lets garbage collection reclaim its buffers sooner. `frameDropped` counts only JS policy queue
+  drops; `getStats().framesDropped` is the total. `VideoFrame.timestamp` is the scheduled render
+  time, and on macOS uses a different clock from `AudioFrame.timestamp`. `AudioFrame.captureTimestamp` and
+  `rtpTimestamp` are never set.
 
 # 1.0.0-rc.5 (December 4, 2026)
 

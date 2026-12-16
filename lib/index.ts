@@ -478,12 +478,16 @@ function normalizeNetworkQualityConfig(config: NetworkQualityConfiguration): {
 
 /**
  * Create a {@link LocalVideoTrack}. The track is a sink for caller-supplied
- * frames, delivered via {@link LocalVideoTrack.write}. Frames pushed before
- * the room emits `connected` are silently dropped.
+ * frames, delivered via {@link LocalVideoTrack.write}. Frames written before
+ * `connect()` resolves are dropped: `write()` returns `false`.
  *
  * @param options - A track name, or a {@link CreateLocalVideoTrackOptions} object.
  * @returns The created {@link LocalVideoTrack}.
- * @throws {TypeError} If `options.name` is provided and is not a non-empty string.
+ * @throws {TypeError} If `options` is not a string or object, `options.name` is provided and
+ *   is not a non-empty string, or `options.source` is not an object with `type: 'raw'` and
+ *   `format: 'I420'`.
+ * @throws {RangeError} If `source.width` or `source.height` is not a positive even integer at
+ *   most 16383, or `source.fps` is set and is not a positive integer.
  *
  * @example
  * // Create a track and connect with it.
@@ -579,7 +583,11 @@ function validateAudioSource(source: RawAudioSourceOptions): void {
  *
  * @param options - A track name, or a {@link CreateLocalAudioTrackOptions} object.
  * @returns The created {@link LocalAudioTrack}.
- * @throws {TypeError} If `options.name` is provided and is not a non-empty string.
+ * @throws {TypeError} If `options` is not a string or object, `options.name` is provided and
+ *   is not a non-empty string, or `options.source` is not an object with `type: 'raw'` and
+ *   `format: 'PCM_S16LE'`.
+ * @throws {RangeError} If `source.sampleRate` is not 48000, `source.channels` is not 1, or
+ *   `source.maxQueue` is set and is not a positive integer at most 1024.
  *
  * @remarks
  * Use one local audio track per process. All local audio tracks share one
@@ -663,7 +671,7 @@ export function createLocalDataTrack(options: LocalDataTrackOptions | string = {
  *
  * @param options - Track selection and per-track configuration.
  * @returns A promise that resolves with the created local tracks, or rejects
- *   with a `TypeError` if a per-track option fails validation.
+ *   with a `TypeError` or `RangeError` if a per-track option fails validation.
  *
  * @example
  * // Create both audio and video tracks.

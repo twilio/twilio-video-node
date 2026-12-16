@@ -14,8 +14,8 @@ There is no borrow, and no lifetime obligation.
 keeps no reference to it after delivery, so a frame may be held across `await`,
 transferred to a `worker_thread`, or batched, with no restriction.
 
-`close()` is an optional hint that releases the plane buffers immediately rather
-than waiting for garbage collection. It is not required for correctness. It is
+`close()` is an optional hint that lets garbage collection reclaim the plane
+buffers while you still hold the frame. It is not required for correctness. It is
 idempotent, and reading plane data (`y`/`u`/`v`, or `pcm`) after `close()`
 throws. Non-plane metadata stays readable.
 
@@ -104,11 +104,11 @@ Every `false` from `write()` and every drop in the SDK's receive queues is
 counted. Media lost after `write()` returns `true` isn't counted in
 `WriteStats`; the two sections below list those losses and how to detect them.
 
-| Signal                  | Direction | Shape                                                                                                                  |
-| ----------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `track.getStats()`      | Receive   | `DeliveryStats`: `framesDelivered`, `framesDropped`, `queueDepth`, `maxQueue`, `lastTimestamp?`                        |
-| `track.getWriteStats()` | Publish   | `WriteStats`: `framesWritten`, `framesDropped`, `sendQueueDepth`, `maxQueue`, `lastTimestamp?`, `timestampRegressions` |
-| `frameDropped` event    | Receive   | `(count, sinceLastUs)`, coalesced over 500 ms                                                                          |
+| Signal                  | Direction | Shape                                                                                                                              |
+| ----------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `track.getStats()`      | Receive   | `DeliveryStats`: `framesDelivered`, `framesDropped`, `queueDepth`, `maxQueue`, `lastTimestamp?`                                    |
+| `track.getWriteStats()` | Publish   | `WriteStats`: `framesWritten`, `framesDropped`, `sendQueueDepth`, `maxQueue`, `lastTimestamp?`, `timestampRegressions`             |
+| `frameDropped` event    | Receive   | `(count, sinceLastUs)` for JS policy queue drops while the receiver is active, coalesced over 500 ms; `framesDropped` is the total |
 
 Receive stats remain readable after the receiver ends, reporting the final
 numbers, so a summary can be taken during teardown.
@@ -214,8 +214,8 @@ published frame by its `timestamp`.
   subsampled by two in each dimension, so an odd dimension has no well-defined
   chroma plane size. VP8 stores width and height in 14 bits, so a larger frame
   can't be encoded and is rejected with a `RangeError`.
-- **Strides must be at least the plane width.** Padding beyond that is fine and
-  is preserved through the copy.
+- **Strides must be at least the plane width.** Padding beyond that is fine; only
+  the first `width` bytes of each row are copied.
 
 ## Execution model and threading
 

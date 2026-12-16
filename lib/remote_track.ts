@@ -15,7 +15,10 @@ import type {
 /** Events emitted by {@link RemoteVideoTrack} and {@link RemoteAudioTrack}. */
 export type RemoteMediaTrackEvents = {
   /**
-   * Frames were dropped by the backpressure policy. Coalesced: `count` is the
+   * Frames were dropped by the JS policy queue while the receiver was active.
+   * `getStats().framesDropped` also counts native transfer queue drops, frames
+   * discarded when the receiver ends, and drops in the last 500 ms before it
+   * ends, which emit no event. Coalesced: `count` is the
    * number dropped since the last event, `sinceLastUs` the microseconds elapsed
    * since it (`0` for the first event).
    */
@@ -25,12 +28,12 @@ export type RemoteMediaTrackEvents = {
 const CLOSED = Symbol('closed');
 
 /**
- * Add the optional deterministic-release hint to a delivered frame.
+ * Add the optional release hint to a delivered frame.
  *
  * `close()` is not required for correctness - the frame is an owned copy and
- * GC reclaims it - but calling it releases the plane buffers promptly, which
- * matters when frames are held across `await`. Double-close is a no-op;
- * reading plane data after close throws.
+ * GC reclaims it - but calling it lets GC reclaim the plane buffers while the
+ * frame is still held. Double-close is a no-op; reading plane data after close
+ * throws.
  */
 function attachClose<T extends object>(frame: T, planeKeys: readonly string[]): T {
   const target = frame as T & { [CLOSED]?: boolean };

@@ -23,7 +23,7 @@ import type { TrackRegistry } from './track_registry.js';
 export class TrackPublication {
   /** The published track's SID (`MT...`), unique per track. */
   readonly trackSid: Track.SID;
-  /** The track name set at creation; defaults to the track's ID when unnamed. */
+  /** The track name. An unnamed local track gets a generated name such as `video-0`. */
   readonly trackName: string;
   /** Whether this publication is a `video`, `audio`, or `data` track. */
   readonly kind: TrackKind;
