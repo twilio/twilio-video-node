@@ -187,11 +187,15 @@ export class RemoteParticipant extends TypedEventEmitter<RemoteParticipantEvents
           publication: RawRemoteTrackPublication;
         };
         const wrapped = registry.wrapRemoteTrack(track);
-        this.emit(event, wrapped, remoteTrackPublicationFor(publication, registry));
-        if (event === 'trackUnsubscribed') {
-          // Ends any active frames() iterator so a `for await` loop exits
-          // rather than hanging on a track that will never produce again.
-          registry.releaseRemoteTrack(wrapped.sid);
+        try {
+          this.emit(event, wrapped, remoteTrackPublicationFor(publication, registry));
+        } finally {
+          if (event === 'trackUnsubscribed') {
+            // Ends any active frames() iterator so a `for await` loop exits
+            // rather than waiting forever on a track that will never produce again.
+            // In `finally` so a throwing listener can't skip it.
+            registry.releaseRemoteTrack(wrapped.sid);
+          }
         }
       } else if (PUBLICATION_EVENTS.has(event)) {
         const publication = data as RawRemoteTrackPublication | undefined;

@@ -362,6 +362,27 @@ describe('Room track event bubbling', () => {
     bob.emit('trackUnsubscribed', subscriptionPayload(fakeNativeVideoTrack('MT-gone'), false));
     expect(room._tracks.peekRemoteTrack('MT-gone')).toBeUndefined();
   });
+
+  it('ends the frames() iterator even when a trackUnsubscribed listener throws', async () => {
+    const bob = fakeRemoteParticipant('PA-bob');
+    const native = fakeRoom([bob]);
+    const room = new Room(native);
+    native.emit('connected');
+
+    bob.emit('trackSubscribed', subscriptionPayload(fakeNativeVideoTrack('MT-throw')));
+    const track = room._tracks.peekRemoteTrack('MT-throw') as RemoteVideoTrack;
+    const next = track.frames().next();
+
+    room.participants.get('PA-bob')!.on('trackUnsubscribed', () => {
+      throw new Error('listener failed');
+    });
+    expect(() =>
+      bob.emit('trackUnsubscribed', subscriptionPayload(fakeNativeVideoTrack('MT-throw'), false)),
+    ).toThrow('listener failed');
+
+    await expect(next).resolves.toEqual({ value: undefined, done: true });
+    expect(room._tracks.peekRemoteTrack('MT-throw')).toBeUndefined();
+  });
 });
 
 describe('Room.getStats', () => {
