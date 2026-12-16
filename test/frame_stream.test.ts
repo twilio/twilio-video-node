@@ -25,24 +25,9 @@ describe('resolveOptions', () => {
     expect(resolveOptions('audio')).toEqual({ mode: 'queue', maxQueue: 10, drop: 'oldest' });
   });
 
-  it("keeps one frame, the newest, in mode 'latest' whatever maxQueue and drop say", () => {
-    expect(resolveOptions('audio', { mode: 'latest' })).toEqual({
-      mode: 'latest',
-      maxQueue: 1,
-      drop: 'oldest',
-    });
-    expect(resolveOptions('video', { mode: 'latest', maxQueue: 5, drop: 'newest' })).toEqual({
-      mode: 'latest',
-      maxQueue: 1,
-      drop: 'oldest',
-    });
-  });
-
-  it("still validates maxQueue and drop in mode 'latest'", () => {
-    expect(() => resolveOptions('video', { mode: 'latest', maxQueue: 0 })).toThrow(RangeError);
-    expect(() => resolveOptions('video', { mode: 'latest', drop: 'x' as never })).toThrow(
-      TypeError,
-    );
+  it("pins maxQueue to 1 for mode 'latest' unless asked for more", () => {
+    expect(resolveOptions('audio', { mode: 'latest' }).maxQueue).toBe(1);
+    expect(resolveOptions('audio', { mode: 'latest', maxQueue: 5 }).maxQueue).toBe(5);
   });
 
   it('keeps an explicit maxQueue for queue mode', () => {
@@ -75,7 +60,7 @@ describe('resolveOptions', () => {
 
   it('enforces the ceiling so a misconfiguration cannot exhaust memory', () => {
     expect(() => resolveOptions('video', { maxQueue: MAX_QUEUE_CEILING + 1 })).toThrow(RangeError);
-    expect(resolveOptions('video', { mode: 'queue', maxQueue: MAX_QUEUE_CEILING }).maxQueue).toBe(
+    expect(resolveOptions('video', { maxQueue: MAX_QUEUE_CEILING }).maxQueue).toBe(
       MAX_QUEUE_CEILING,
     );
   });

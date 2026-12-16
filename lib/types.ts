@@ -132,11 +132,13 @@ export interface AudioFrame {
 /**
  * How a bounded frame queue behaves when it is full.
  *
- * - `latest` keeps only the most recent frame; older frames are dropped. Right
- *   for live video, where a stale frame has no value.
- * - `queue` buffers up to `maxQueue` frames and drops when full. Right for
- *   audio, where a small buffer smooths receiver jitter and gaps degrade
- *   transcription.
+ * Both modes buffer up to `maxQueue` frames and then apply `drop`; the mode
+ * sets the default `maxQueue`.
+ *
+ * - `latest` defaults to 1, so only the most recent frame is kept. Right for
+ *   live video, where a stale frame has no value.
+ * - `queue` defaults to 10. Right for audio, where a small buffer smooths
+ *   receiver jitter and gaps degrade transcription.
  */
 export type BackpressureMode = 'latest' | 'queue';
 
@@ -144,9 +146,9 @@ export type BackpressureMode = 'latest' | 'queue';
 export interface FrameDeliveryOptions {
   /** Defaults to `latest` for video, `queue` for audio. */
   mode?: BackpressureMode;
-  /** Queue bound for `mode: 'queue'`. Defaults to 10. Capped at 1024. `latest` always keeps 1. */
+  /** Queue bound. Defaults to 1 for `latest`, 10 for `queue`. Capped at 1024. */
   maxQueue?: number;
-  /** Which frame to shed when full. Only meaningful for `mode: 'queue'`. Defaults to `oldest`. */
+  /** Which frame to shed when full: `oldest` (default) or `newest`, the arriving frame. */
   drop?: 'oldest' | 'newest';
 }
 

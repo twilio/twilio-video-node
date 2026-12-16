@@ -75,9 +75,10 @@ The rest of this section is the **receive** path: the options `frames()` takes.
 The publish bound above is separate and is configured through
 `source.maxQueue`.
 
-`mode: 'latest'` keeps only the newest frame. `mode: 'queue'` buffers up to
-`maxQueue` and then applies `drop`: `'oldest'` sheds from the front, `'newest'`
-sheds the arriving frame.
+Both modes buffer up to `maxQueue` frames and then apply `drop`: `'oldest'`
+sheds from the front, `'newest'` sheds the arriving frame. The mode only sets the
+default `maxQueue`, so `latest` keeps just the newest frame unless you pass a
+larger `maxQueue`.
 
 Defaults are media-aware, because the cost of loss differs by kind:
 

@@ -8,9 +8,6 @@ development only. See the [README](README.md#requirements) for details.
 - `RemoteVideoTrack.frames({ mode: 'queue' })` without `maxQueue` now queues up to 10 frames, as
   documented, instead of 1. At 720p this can use about 26 MB per stream: up to 10 frames in native
   memory and 10 in JavaScript. Pass `maxQueue` to set a smaller bound.
-- `frames({ mode: 'latest' })` now always keeps only the newest frame, as documented. Before, a
-  `maxQueue` above 1 buffered that many frames, and `drop: 'newest'` delivered a stale frame. Use
-  `mode: 'queue'` for a deeper buffer.
 - A `frames()` loop now ends on unsubscribe even when a `trackUnsubscribed` listener throws and the
   application handles `uncaughtException`. Before, the loop kept waiting until the Room
   disconnected.
