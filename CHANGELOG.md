@@ -28,6 +28,11 @@ the [README](README.md#requirements) for details.
   `H264LibraryLoadError` and `MediaEngineLoadError`. `SDK_LOCAL_CODE` is removed. Identify these
   errors with `instanceof`, except `NativeBindingLoadError` and `UnsupportedPlatformError`: they're
   raised on import, so check `error.name`.
+- `maxAudioBitrate` and `maxVideoBitrate` (in `connect()` and
+  `LocalParticipant.setEncodingParameters()`) and `bandwidthProfile.video.maxSubscriptionBitrate`
+  are now read in bits per second, as documented, and rounded up to a multiple of 1000. Before,
+  they were read as kilobits per second, so a limit such as `500_000` had no effect. If you passed
+  kilobits per second, your limit is now 1000 times lower: multiply it by 1000.
 - The package now ships linux-x64 and darwin-arm64 prebuilds, and no longer ships darwin-x64. On
   Apple Silicon, use a native arm64 Node. On an Intel Mac or on Linux arm64, `npm install`
   succeeds but importing the SDK throws `UnsupportedPlatformError`.
@@ -58,11 +63,6 @@ the [README](README.md#requirements) for details.
 - `LocalParticipant.setEncodingParameters()` now keeps the limit of a field that is omitted or
   `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
   default, and a call with no argument reset both. To reset a limit, pass `null`.
-- `maxAudioBitrate` and `maxVideoBitrate` (in `connect()` and
-  `LocalParticipant.setEncodingParameters()`) and `bandwidthProfile.video.maxSubscriptionBitrate`
-  are now read in bits per second, as documented, and rounded up to a multiple of 1000. Before,
-  they were read as kilobits per second, so a limit such as `500_000` had no effect. If you passed
-  kilobits per second, your limit is now 1000 times lower: multiply it by 1000.
 - A `frames()` loop now ends on unsubscribe even when a `trackUnsubscribed` listener throws and the
   application handles `uncaughtException`. Before, the loop kept waiting until the Room
   disconnected.
