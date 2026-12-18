@@ -1,5 +1,5 @@
-This SDK is currently in beta. It supports Linux x86-64, and macOS 26+ on arm64 for local
-development only. See the [README](README.md#requirements) for details.
+This SDK supports Linux x86-64, and macOS 26+ on arm64 for local development only. See the
+[README](README.md#requirements) for details.
 
 # 1.0.0-rc.6 (December 16, 2026)
 
