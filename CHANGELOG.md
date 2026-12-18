@@ -1,5 +1,5 @@
-This SDK supports Linux x86-64, and macOS 26+ on arm64 for local development only. See the
-[README](README.md#requirements) for details.
+This SDK supports Linux x86-64. macOS 26+ on arm64 is supported for local development only. See
+the [README](README.md#requirements) for details.
 
 # 1.0.0 (December 18, 2026)
 
@@ -22,20 +22,12 @@ This SDK supports Linux x86-64, and macOS 26+ on arm64 for local development onl
   `DataTrackSendError` when the track isn't published, or its Room or publication goes away before
   the send completes. `error.message` keeps the previous text, so read `result.error.message`
   where you used `result.error`.
-- `LocalParticipant.setEncodingParameters()` now keeps the limit of a field that is omitted or
-  `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
-  default, and a call with no argument reset both. To reset a limit, pass `null`.
 - `EncodingParameters.maxAudioBitrate` and `maxVideoBitrate` are now typed `number | null`.
 - `NativeBindingLoadError`, `UnsupportedPlatformError`, `RoomConnectTimeoutError` and
   `DataTrackSendError` now extend `Error` instead of `TwilioError` and have no `code`, like the new
   `H264LibraryLoadError` and `MediaEngineLoadError`. `SDK_LOCAL_CODE` is removed. Identify these
-  errors with `instanceof`, or with `error.name` for `NativeBindingLoadError` and
-  `UnsupportedPlatformError`, which are raised on import.
-- `maxAudioBitrate` and `maxVideoBitrate` (in `connect()` and
-  `LocalParticipant.setEncodingParameters()`) and `bandwidthProfile.video.maxSubscriptionBitrate`
-  are now read in bits per second, as documented, and rounded up to a multiple of 1000. Before,
-  they were read as kilobits per second, so a limit such as `500_000` had no effect. If you passed
-  kilobits per second, your limit is now 1000 times lower: multiply it by 1000.
+  errors with `instanceof`, except `NativeBindingLoadError` and `UnsupportedPlatformError`: they're
+  raised on import, so check `error.name`.
 - The package now ships linux-x64 and darwin-arm64 prebuilds, and no longer ships darwin-x64. On
   Apple Silicon, use a native arm64 Node. On an Intel Mac or on Linux arm64, `npm install`
   succeeds but importing the SDK throws `UnsupportedPlatformError`.
@@ -63,6 +55,14 @@ This SDK supports Linux x86-64, and macOS 26+ on arm64 for local development onl
 - `RemoteVideoTrack.frames({ mode: 'queue' })` without `maxQueue` now queues up to 10 frames, as
   documented, instead of 1. At 720p this can use about 26 MB per stream: up to 10 frames in native
   memory and 10 in JavaScript. Pass `maxQueue` to set a smaller bound.
+- `LocalParticipant.setEncodingParameters()` now keeps the limit of a field that is omitted or
+  `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
+  default, and a call with no argument reset both. To reset a limit, pass `null`.
+- `maxAudioBitrate` and `maxVideoBitrate` (in `connect()` and
+  `LocalParticipant.setEncodingParameters()`) and `bandwidthProfile.video.maxSubscriptionBitrate`
+  are now read in bits per second, as documented, and rounded up to a multiple of 1000. Before,
+  they were read as kilobits per second, so a limit such as `500_000` had no effect. If you passed
+  kilobits per second, your limit is now 1000 times lower: multiply it by 1000.
 - A `frames()` loop now ends on unsubscribe even when a `trackUnsubscribed` listener throws and the
   application handles `uncaughtException`. Before, the loop kept waiting until the Room
   disconnected.
@@ -109,10 +109,10 @@ This SDK supports Linux x86-64, and macOS 26+ on arm64 for local development onl
   process. Load it on the main thread only; frames can still be transferred to a worker for
   processing. Test runners that run files in worker threads, such as AVA by default or vitest with
   `pool: 'threads'`, hit this too; run them in child processes instead.
-- A track passed to `connect()` that the Room rejects, such as VP8 video in an H.264-only Group
-  Room when an audio track is also passed, now emits `trackPublicationFailed` on
-  `room.localParticipant` just after `connect()` resolves, and its name is free to reuse.
-  Previously the failure was never reported, and publishing a new track with that name threw.
+- If you pass `connect()` an audio track along with a track the Room rejects, such as VP8 video in
+  an H.264-only Group Room, `room.localParticipant` now emits `trackPublicationFailed` for the
+  rejected track just after `connect()` resolves, and its name is free to reuse. Previously the
+  failure was never reported, and publishing a new track with that name threw.
 - Ending a remote track's `frames()` iterator after the Room ended remotely no longer risks
   crashing the process if a frame arrives at the same moment.
 
