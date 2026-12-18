@@ -4,8 +4,6 @@
 
 Server-side Node.js SDK for Twilio Video Group Rooms with raw media frame access. Built on a native C++ addon over WebRTC, it lets a Node.js process push and receive decoded video and audio frames in real time.
 
-**Note: this is a beta release of the Twilio Media SDK for Node.js. It is provided for evaluation purposes only. During the beta period this SDK is not HIPAA eligible.**
-
 - [Overview](https://www.twilio.com/docs/video/node)
 - [Quickstart](https://www.twilio.com/docs/video/node-getting-started)
 - [Work with media frames](https://www.twilio.com/docs/video/node-working-with-media-frames)

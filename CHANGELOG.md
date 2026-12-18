@@ -1,29 +1,7 @@
-This SDK is currently in beta. It supports Linux x86-64, and macOS 26+ on arm64 for local
-development only. See the [README](README.md#requirements) for details.
+This SDK supports Linux x86-64. macOS 26+ on arm64 is supported for local development only. See
+the [README](README.md#requirements) for details.
 
-# 1.0.0-rc.6 (December 16, 2026)
-
-## Bug Fixes
-
-- `RemoteVideoTrack.frames({ mode: 'queue' })` without `maxQueue` now queues up to 10 frames, as
-  documented, instead of 1. At 720p this can use about 26 MB per stream: up to 10 frames in native
-  memory and 10 in JavaScript. Pass `maxQueue` to set a smaller bound.
-- A `frames()` loop now ends on unsubscribe even when a `trackUnsubscribed` listener throws and the
-  application handles `uncaughtException`. Before, the loop kept waiting until the Room
-  disconnected.
-
-## Documentation
-
-- The `enableAutomaticSubscription` reference now says that with `false` no remote track is
-  subscribed until you update the participant's subscribe rules with the Track Subscriptions REST
-  API. It used to say tracks must be subscribed to explicitly, but the SDK has no method for that.
-- Corrected docs that didn't match the SDK. `close()` on a received frame is optional and only
-  lets garbage collection reclaim its buffers sooner. `frameDropped` counts only JS policy queue
-  drops; `getStats().framesDropped` is the total. `VideoFrame.timestamp` is the scheduled render
-  time, and on macOS uses a different clock from `AudioFrame.timestamp`. `AudioFrame.captureTimestamp` and
-  `rtpTimestamp` are never set.
-
-# 1.0.0-rc.5 (December 4, 2026)
+# 1.0.0 (December 18, 2026)
 
 ## Breaking Changes
 
@@ -44,19 +22,25 @@ development only. See the [README](README.md#requirements) for details.
   `DataTrackSendError` when the track isn't published, or its Room or publication goes away before
   the send completes. `error.message` keeps the previous text, so read `result.error.message`
   where you used `result.error`.
-- `LocalParticipant.setEncodingParameters()` now keeps the limit of a field that is omitted or
-  `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
-  default, and a call with no argument reset both. To reset a limit, pass `null`.
 - `EncodingParameters.maxAudioBitrate` and `maxVideoBitrate` are now typed `number | null`.
-- `NativeBindingLoadError`, `H264LibraryLoadError`, `UnsupportedPlatformError` and
-  `RoomConnectTimeoutError` now extend `Error` instead of `TwilioError` and have no `code`, like the
-  new `MediaEngineLoadError` and `DataTrackSendError`. `SDK_LOCAL_CODE` is removed. Identify these
-  errors with `instanceof`.
+- `NativeBindingLoadError`, `UnsupportedPlatformError`, `RoomConnectTimeoutError` and
+  `DataTrackSendError` now extend `Error` instead of `TwilioError` and have no `code`, like the new
+  `H264LibraryLoadError` and `MediaEngineLoadError`. `SDK_LOCAL_CODE` is removed. Identify these
+  errors with `instanceof`, except `NativeBindingLoadError` and `UnsupportedPlatformError`: they're
+  raised on import, so check `error.name`.
 - `maxAudioBitrate` and `maxVideoBitrate` (in `connect()` and
   `LocalParticipant.setEncodingParameters()`) and `bandwidthProfile.video.maxSubscriptionBitrate`
   are now read in bits per second, as documented, and rounded up to a multiple of 1000. Before,
   they were read as kilobits per second, so a limit such as `500_000` had no effect. If you passed
   kilobits per second, your limit is now 1000 times lower: multiply it by 1000.
+- The package now ships linux-x64 and darwin-arm64 prebuilds, and no longer ships darwin-x64. On
+  Apple Silicon, use a native arm64 Node. On an Intel Mac or on Linux arm64, `npm install`
+  succeeds but importing the SDK throws `UnsupportedPlatformError`.
+- The Linux addon now needs glibc 2.38 or later, libstdc++ `CXXABI_1.3.13` and `GLIBCXX_3.4.30`:
+  Ubuntu 24.04+ or Debian 13+. Ubuntu 22.04 and Debian 12 are no longer supported; importing the
+  SDK on them throws `UnsupportedPlatformError`.
+- `getVersion()` now returns this package's version, such as `1.0.0`. It used to return the
+  version of the native video engine.
 
 ## Features
 
@@ -66,9 +50,22 @@ development only. See the [README](README.md#requirements) for details.
 - `maxAudioBitrate` and `maxVideoBitrate` accept `null` to reset the limit to the default, and
   `undefined` to leave it unchanged, in `setEncodingParameters()` and in `connect()`'s
   `encodingParameters`.
+- `enableH264()` loads an OpenH264-compatible 2.7.x shared library that you provide, so Rooms can
+  send and receive H.264. `VideoCodec` now includes `'H264'`, and `isH264Enabled()`,
+  `EnableH264Options` and `H264LibraryLoadError` are new. You're responsible for obtaining all
+  applicable patent licenses for your use of H.264.
 
 ## Bug Fixes
 
+- `RemoteVideoTrack.frames({ mode: 'queue' })` without `maxQueue` now queues up to 10 frames, as
+  documented, instead of 1. At 720p this can use about 26 MB per stream: up to 10 frames in native
+  memory and 10 in JavaScript. Pass `maxQueue` to set a smaller bound.
+- `LocalParticipant.setEncodingParameters()` now keeps the limit of a field that is omitted or
+  `undefined`, including one set by `connect()`, as documented. Before, it reset that limit to the
+  default, and a call with no argument reset both. To reset a limit, pass `null`.
+- A `frames()` loop now ends on unsubscribe even when a `trackUnsubscribed` listener throws and the
+  application handles `uncaughtException`. Before, the loop kept waiting until the Room
+  disconnected.
 - Updated the bundled Twilio Video SDK for C++ to 8.0.0, which includes a WebRTC security fix.
 - `Room.isRecording` no longer flips back, and `recordingStarted` or `recordingStopped` no longer
   fires twice, when a late signaling update carries an older recording state.
@@ -90,62 +87,6 @@ development only. See the [README](README.md#requirements) for details.
   Node.js callback ran.
 - `Room.getStats()` now rejects when the Room disconnects or is disposed while the call is pending.
   Before, a call made after `disconnect()`, or still pending at `dispose()`, never settled.
-
-## Documentation
-
-- The `TwilioError` reference describes how the SDK reports failures: where each error arrives, how
-  to tell Twilio errors from SDK-local ones, and which misuse throws `TypeError`, `RangeError` or
-  `Error`.
-- `FRAME_CONTRACT.md` no longer says that nothing is discarded silently. It now lists the media
-  that can be lost after `write()` returns `true`, such as audio written in the first few hundred
-  milliseconds after a track is published, and how to detect it with `Room.getStats()`.
-
-## Known Issues
-
-- If the Room rejects the codec of the video tracks passed to `connect()` and no audio track was
-  passed, for example VP8 in a Room that allows only H.264, the participant can't get a media
-  connection. The SDK disconnects from the Room, and `disconnected` reports a
-  `MediaClientRemoteDescFailedError` (53402). To avoid it, also pass an audio track to `connect()`,
-  or publish the video with `publishTrack()` after `connect()` resolves. Joining again with the
-  same tracks fails the same way.
-- All local audio tracks in a process share one publish queue. Every enabled audio track being
-  sent, in every Room, sends the samples written to any local audio track, including a disabled
-  one, and `clearBuffer()` on any track drops all queued samples. Use one local audio track per
-  process. To send the same audio to several Rooms, publish that track in each. To send different
-  audio, use a separate process for each Room.
-
-# 1.0.0-rc.4 (November 18, 2026)
-
-## Breaking Changes
-
-### The macOS prebuild is arm64
-
-The package now ships linux-x64 and darwin-arm64 prebuilds, and no longer ships darwin-x64. On
-Apple Silicon, use a native arm64 Node. On an Intel Mac or on Linux arm64, `npm install`
-succeeds but importing the SDK throws `UnsupportedPlatformError`.
-
-### Linux requires glibc 2.38 or later
-
-The Linux addon now needs glibc 2.38 or later, libstdc++ `CXXABI_1.3.13` and `GLIBCXX_3.4.30`:
-Ubuntu 24.04+ or Debian 13+. Ubuntu 22.04 and Debian 12 are no longer supported; importing the
-SDK on them throws `UnsupportedPlatformError`.
-
-### `getVersion()` returns the package version
-
-`getVersion()` now returns this package's version, such as `1.0.0-rc.4`. It used to return the
-version of the native video engine.
-
-## Features
-
-### H.264
-
-`enableH264()` loads an OpenH264-compatible 2.7.x shared library that you provide, so Rooms can
-send and receive H.264. `VideoCodec` now includes `'H264'`, and `isH264Enabled()`,
-`EnableH264Options` and `H264LibraryLoadError` are new. You're responsible for obtaining all
-applicable patent licenses for your use of H.264.
-
-## Bug Fixes
-
 - `LocalVideoTrack.write()` and `createLocalVideoTrack()` now throw a `RangeError` when a frame's or
   source's width or height is above 16383 pixels, the largest size the video encoder supports.
   Before, a large enough frame crashed the process.
@@ -168,18 +109,46 @@ applicable patent licenses for your use of H.264.
   process. Load it on the main thread only; frames can still be transferred to a worker for
   processing. Test runners that run files in worker threads, such as AVA by default or vitest with
   `pool: 'threads'`, hit this too; run them in child processes instead.
-- A track passed to `connect()` that the Room rejects, such as VP8 video in an H.264-only Group
-  Room, now emits `trackPublicationFailed` on `room.localParticipant` just after `connect()`
-  resolves, and its name is free to reuse. Previously the failure was never reported, and
-  publishing a new track with that name threw.
+- If you pass `connect()` an audio track along with a track the Room rejects, such as VP8 video in
+  an H.264-only Group Room, `room.localParticipant` now emits `trackPublicationFailed` for the
+  rejected track just after `connect()` resolves, and its name is free to reuse. Previously the
+  failure was never reported, and publishing a new track with that name threw.
 - Ending a remote track's `frames()` iterator after the Room ended remotely no longer risks
   crashing the process if a frame arrives at the same moment.
 
 ## Documentation
 
-### `THIRD_PARTY_NOTICES` ships in the package
+- The `enableAutomaticSubscription` reference now says that with `false` no remote track is
+  subscribed until you update the participant's subscribe rules with the Track Subscriptions REST
+  API. It used to say tracks must be subscribed to explicitly, but the SDK has no method for that.
+- Corrected docs that didn't match the SDK. `close()` on a received frame is optional and only
+  lets garbage collection reclaim its buffers sooner. `frameDropped` counts only JS policy queue
+  drops; `getStats().framesDropped` is the total. `VideoFrame.timestamp` is the scheduled render
+  time, and on macOS uses a different clock from `AudioFrame.timestamp`.
+  `AudioFrame.captureTimestamp` and `rtpTimestamp` are never set. `maxQueue` and `drop` apply in
+  `latest` mode too; the mode only sets the default `maxQueue`.
+- The `TwilioError` reference describes how the SDK reports failures: where each error arrives, how
+  to tell Twilio errors from SDK-local ones, and which misuse throws `TypeError`, `RangeError` or
+  `Error`.
+- `FRAME_CONTRACT.md` no longer says that nothing is discarded silently. It now lists the media
+  that can be lost after `write()` returns `true`, such as audio written in the first few hundred
+  milliseconds after a track is published, and how to detect it with `Room.getStats()`.
+- `THIRD_PARTY_NOTICES` ships in the package. It lists the licenses of the third-party libraries
+  in the prebuilt native addons.
 
-It lists the licenses of the third-party libraries in the prebuilt native addons.
+## Known Issues
+
+- If the Room rejects the codec of the video tracks passed to `connect()` and no audio track was
+  passed, for example VP8 in a Room that allows only H.264, the participant can't get a media
+  connection. The SDK disconnects from the Room, and `disconnected` reports a
+  `MediaClientRemoteDescFailedError` (53402). To avoid it, also pass an audio track to `connect()`,
+  or publish the video with `publishTrack()` after `connect()` resolves. Joining again with the
+  same tracks fails the same way.
+- All local audio tracks in a process share one publish queue. Every enabled audio track being
+  sent, in every Room, sends the samples written to any local audio track, including a disabled
+  one, and `clearBuffer()` on any track drops all queued samples. Use one local audio track per
+  process. To send the same audio to several Rooms, publish that track in each. To send different
+  audio, use a separate process for each Room.
 
 ## License
 
