@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>TwilioError | @twilio/video-node-sdk - v1.0.0-beta.2</title><meta name="description" content="Documentation for @twilio/video-node-sdk"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">@twilio/video-node-sdk - v1.0.0-beta.2</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>TwilioError | @twilio/video-node-sdk - v1.0.0</title><meta name="description" content="Documentation for @twilio/video-node-sdk"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">@twilio/video-node-sdk - v1.0.0</a>
 <div id="tsd-toolbar-links"><a href="https://github.com/twilio/twilio-video-node">GitHub</a><a href="https://www.twilio.com/docs/video">Twilio Video</a></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -14,13 +14,21 @@
 <section class="tsd-panel tsd-comment">
 <div class="tsd-comment tsd-typography"><p>Base class for all errors the SDK surfaces from Twilio. Carries a numeric
 Twilio error <code>code</code> alongside the standard <code>Error</code> message. Subclasses pin a
-specific code; an unmatched code is represented by a plain <code>TwilioError</code>.</p>
-<p>Errors raised by the SDK itself rather than by Twilio - a failed native
-binding load, an unsupported runtime, a connect timeout - carry
-<a href="../variables/index.SDK_LOCAL_CODE.html" class="tsd-kind-variable">SDK_LOCAL_CODE</a> (<code>0</code>) and are identified by their class, since Twilio
-has not allocated codes for conditions the service never sees.</p>
+specific code; an unmatched code is represented by a plain <code>TwilioError</code>, so
+branch on <code>code</code> (see <a href="../variables/index.ErrorCode.html" class="tsd-kind-variable">ErrorCode</a>). Don't match on <code>message</code>: its text
+can change in any release.</p>
+<p>Failures arrive as a synchronous throw, a rejection (from <a href="../functions/index.connect.html" class="tsd-kind-function">connect</a>,
+<a href="../functions/index.createLocalTracks.html" class="tsd-kind-function">createLocalTracks</a> and <a href="index.Room.html#getstats" class="tsd-kind-method">Room.getStats</a>), an event
+(<code>disconnected</code>, <code>reconnecting</code>, <code>trackPublicationFailed</code>,
+<code>trackSubscriptionFailed</code>), or the result of <a href="../interfaces/index.LocalDataTrack.html#send" class="tsd-kind-method">LocalDataTrack.send</a>.</p>
+<p>Errors the SDK raises itself, such as a connect timeout, extend <code>Error</code>
+instead and have no <code>code</code>. Identify them by class.</p>
+<p>Misuse, such as a bad argument or a call the current state doesn't allow,
+throws a built-in <code>TypeError</code>, <code>RangeError</code> or <code>Error</code> with no <code>code</code>, as each
+method's <code>@throws</code> lists. Any other <code>Error</code>, or a <code>TwilioError</code> with <code>code</code> 0,
+is an SDK bug: please report it.</p>
 </div></section>
-<section class="tsd-panel tsd-hierarchy" data-refl="1663">
+<section class="tsd-panel tsd-hierarchy" data-refl="1709">
 <h4>Hierarchy (<a href="../hierarchy.html#index.TwilioError">View Summary</a>)</h4>
 <ul class="tsd-hierarchy">
 <li class="tsd-hierarchy-item"><span class="tsd-signature-type">Error</span>
@@ -41,22 +49,22 @@ has not allocated codes for conditions the service never sees.</p>
 <li class="tsd-hierarchy-item"><a href="index.RoomMaxParticipantsExceededError.html" class="tsd-signature-type tsd-kind-class">RoomMaxParticipantsExceededError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.RoomNotFoundError.html" class="tsd-signature-type tsd-kind-class">RoomNotFoundError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.RoomCompletedError.html" class="tsd-signature-type tsd-kind-class">RoomCompletedError</a></li>
+<li class="tsd-hierarchy-item"><a href="index.RoomLegacyRoomTypeDeprecatedError.html" class="tsd-signature-type tsd-kind-class">RoomLegacyRoomTypeDeprecatedError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.ParticipantMaxTracksExceededError.html" class="tsd-signature-type tsd-kind-class">ParticipantMaxTracksExceededError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.ParticipantDuplicateIdentityError.html" class="tsd-signature-type tsd-kind-class">ParticipantDuplicateIdentityError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.TrackInvalidError.html" class="tsd-signature-type tsd-kind-class">TrackInvalidError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.TrackNameInvalidError.html" class="tsd-signature-type tsd-kind-class">TrackNameInvalidError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.TrackNameTooLongError.html" class="tsd-signature-type tsd-kind-class">TrackNameTooLongError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.TrackNameCharsInvalidError.html" class="tsd-signature-type tsd-kind-class">TrackNameCharsInvalidError</a></li>
+<li class="tsd-hierarchy-item"><a href="index.TrackNameIsDuplicatedError.html" class="tsd-signature-type tsd-kind-class">TrackNameIsDuplicatedError</a></li>
+<li class="tsd-hierarchy-item"><a href="index.TrackDataTrackSendBufferFullError.html" class="tsd-signature-type tsd-kind-class">TrackDataTrackSendBufferFullError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.MediaClientLocalDescFailedError.html" class="tsd-signature-type tsd-kind-class">MediaClientLocalDescFailedError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.MediaServerLocalDescFailedError.html" class="tsd-signature-type tsd-kind-class">MediaServerLocalDescFailedError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.MediaClientRemoteDescFailedError.html" class="tsd-signature-type tsd-kind-class">MediaClientRemoteDescFailedError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.MediaServerRemoteDescFailedError.html" class="tsd-signature-type tsd-kind-class">MediaServerRemoteDescFailedError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.MediaNoSupportedCodecError.html" class="tsd-signature-type tsd-kind-class">MediaNoSupportedCodecError</a></li>
 <li class="tsd-hierarchy-item"><a href="index.MediaConnectionError.html" class="tsd-signature-type tsd-kind-class">MediaConnectionError</a></li>
-<li class="tsd-hierarchy-item"><a href="index.NativeBindingLoadError.html" class="tsd-signature-type tsd-kind-class">NativeBindingLoadError</a></li>
-<li class="tsd-hierarchy-item"><a href="index.UnsupportedPlatformError.html" class="tsd-signature-type tsd-kind-class">UnsupportedPlatformError</a></li>
-<li class="tsd-hierarchy-item"><a href="index.RoomConnectTimeoutError.html" class="tsd-signature-type tsd-kind-class">RoomConnectTimeoutError</a></li>
-<li class="tsd-hierarchy-item"><a href="index.DataTrackSendError.html" class="tsd-signature-type tsd-kind-class">DataTrackSendError</a></li></ul></li></ul></li></ul></section>
+<li class="tsd-hierarchy-item"><a href="index.MediaDataTrackFailedError.html" class="tsd-signature-type tsd-kind-class">MediaDataTrackFailedError</a></li></ul></li></ul></li></ul></section>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -204,7 +212,7 @@ details of error generation from the user. For instance:</p>
 <div><a href="#capturestacktrace" class="tsd-is-inherited tsd-is-external"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>capture<wbr/>Stack<wbr/>Trace</span></a><a href="#preparestacktrace" class="tsd-is-inherited tsd-is-external"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>prepare<wbr/>Stack<wbr/>Trace</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav id="tsd-sidebar-links" class="tsd-navigation"><a href="https://github.com/twilio/twilio-video-node" class="tsd-nav-link">GitHub</a><a href="https://www.twilio.com/docs/video" class="tsd-nav-link">Twilio Video</a></nav>
-<nav class="tsd-navigation"><a href="../modules.html">@twilio/video-node-sdk - v1.0.0-beta.2</a>
+<nav class="tsd-navigation"><a href="../modules.html">@twilio/video-node-sdk - v1.0.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>

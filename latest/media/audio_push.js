@@ -11,6 +11,7 @@
 const { connect, createLocalAudioTrack } = require('./helpers/sdk');
 const { generateToken } = require('./helpers/token');
 const { createPacedWriter } = require('./helpers/paced-audio-writer');
+const { waitForAudioSending } = require('./helpers/wait-for-audio-sending');
 
 const ROOM_NAME = process.argv[2] || 'cpp-room';
 const IDENTITY = process.argv[3] || 'audio-push';
@@ -46,10 +47,10 @@ async function main() {
   });
 
   console.log('Connected! Room:', room.name, 'SID:', room.sid);
-  const pusher = startPushingAudio(audioTrack);
+  let pusher = null;
 
   room.on('disconnected', (_room, error) => {
-    pusher.stop();
+    pusher?.stop();
     console.log('Disconnected', error ? error.message : '');
     room.dispose();
     process.exit(0);
@@ -89,10 +90,15 @@ async function main() {
   }, 5000);
 
   process.on('SIGINT', () => {
-    pusher.stop();
+    pusher?.stop();
     room.disconnect();
     setTimeout(() => process.exit(0), 1000);
   });
+
+  // Wait for sending to start, so the tone plays from its first sample. Attach
+  // the listeners above first: trackSubscribed is not replayed to a late listener.
+  await waitForAudioSending(room);
+  pusher = startPushingAudio(audioTrack);
 }
 
 // Generate the tone into a drift-compensated paced writer, which drains it to

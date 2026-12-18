@@ -1,5 +1,5 @@
-<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>LocalAudioTrack | @twilio/video-node-sdk - v1.0.0-beta.2</title><meta name="description" content="Documentation for @twilio/video-node-sdk"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
-<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">@twilio/video-node-sdk - v1.0.0-beta.2</a>
+<!DOCTYPE html><html class="default" lang="en" data-base="../"><head><meta charset="utf-8"/><meta http-equiv="x-ua-compatible" content="IE=edge"/><title>LocalAudioTrack | @twilio/video-node-sdk - v1.0.0</title><meta name="description" content="Documentation for @twilio/video-node-sdk"/><meta name="viewport" content="width=device-width, initial-scale=1"/><link rel="stylesheet" href="../assets/style.css"/><link rel="stylesheet" href="../assets/highlight.css"/><script defer src="../assets/main.js"></script><script async src="../assets/icons.js" id="tsd-icons-script"></script><script async src="../assets/search.js" id="tsd-search-script"></script><script async src="../assets/navigation.js" id="tsd-nav-script"></script><script async src="../assets/hierarchy.js" id="tsd-hierarchy-script"></script></head><body><script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script><header class="tsd-page-toolbar">
+<div class="tsd-toolbar-contents container"><a href="../index.html" class="title">@twilio/video-node-sdk - v1.0.0</a>
 <div id="tsd-toolbar-links"><a href="https://github.com/twilio/twilio-video-node">GitHub</a><a href="https://www.twilio.com/docs/video">Twilio Video</a></div><button id="tsd-search-trigger" class="tsd-widget" aria-label="Search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-search"></use></svg></button><dialog id="tsd-search" aria-label="Search"><input role="combobox" id="tsd-search-input" aria-controls="tsd-search-results" aria-autocomplete="list" aria-expanded="true" autocapitalize="off" autocomplete="off" placeholder="Search the docs" maxLength="100"/>
 <ul role="listbox" id="tsd-search-results"></ul>
 <div id="tsd-search-status" aria-live="polite" aria-atomic="true">
@@ -59,7 +59,8 @@
 <li class="">
 <div class="tsd-signature tsd-anchor-link" id="clearbuffer-1"><span class="tsd-kind-call-signature">clearBuffer</span><span class="tsd-signature-symbol">()</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">void</span><a href="#clearbuffer-1" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></div>
 <div class="tsd-description">
-<div class="tsd-comment tsd-typography"><p>Drop any buffered, not-yet-sent audio samples. Use to discard stale audio before resuming.</p>
+<div class="tsd-comment tsd-typography"><p>Drop any buffered, not-yet-sent audio samples. Use to discard stale audio before resuming.
+This also drops samples written to other local audio tracks in the process.</p>
 </div>
 <h4 class="tsd-returns-title">Returns <span class="tsd-signature-type">void</span></h4></div></li></ul></section>
 <section class="tsd-panel tsd-member">
@@ -85,11 +86,15 @@ soon as this returns.</p>
 <p>Throws <code>TypeError</code>/<code>RangeError</code> on invalid input (missing/non-Buffer <code>pcm</code>,
 non-integer <code>frames</code>, <code>pcm</code> shorter than <code>frames</code>, non-numeric timestamp).
 Throws <code>Error</code> if the track is not bound to a source.</p>
-<p>Returns <code>true</code> when the samples were enqueued, <code>false</code> when they did not
-fit in the bounded publish queue. A rejected write buffers nothing, so a
-write is never partially published; a single write larger than
-<code>source.maxQueue</code> can never fit. Every <code>false</code> is counted in
-<a href="#getwritestats" class="tsd-kind-method">LocalAudioTrack.getWriteStats</a>.</p>
+<p>Returns <code>true</code> when the samples were queued, <code>false</code> when they were not,
+for example because they didn't fit in the bounded publish queue. Treat any
+<code>false</code> as &quot;not sent&quot;, not as an error, and don't assume it means the queue
+is full. Queued audio is discarded while no local audio track is being sent,
+including the first few hundred milliseconds after the track is published,
+so <code>true</code> doesn't mean the samples were sent.</p>
+<p>A rejected write buffers nothing, so a write is never partially published;
+a single write larger than <code>source.maxQueue</code> can never fit. Every <code>false</code>
+is counted in <a href="#getwritestats" class="tsd-kind-method">LocalAudioTrack.getWriteStats</a>.</p>
 <p><code>timestamp</code> is observability-only on this path: audio publish is FIFO, so
 it feeds <a href="index.WriteStats.html#lasttimestamp" class="tsd-kind-property">WriteStats.lastTimestamp</a> and
 <a href="index.WriteStats.html#timestampregressions" class="tsd-kind-property">WriteStats.timestampRegressions</a> without changing what is sent.</p>
@@ -119,7 +124,7 @@ it feeds <a href="index.WriteStats.html#lasttimestamp" class="tsd-kind-property"
 <div><a href="#clearbuffer"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>clear<wbr/>Buffer</span></a><a href="#getwritestats"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>get<wbr/>Write<wbr/>Stats</span></a><a href="#write"><svg class="tsd-kind-icon" viewBox="0 0 24 24" aria-label="Method"><use href="../assets/icons.svg#icon-2048"></use></svg><span>write</span></a></div></details></div></details></div>
 <div class="site-menu">
 <nav id="tsd-sidebar-links" class="tsd-navigation"><a href="https://github.com/twilio/twilio-video-node" class="tsd-nav-link">GitHub</a><a href="https://www.twilio.com/docs/video" class="tsd-nav-link">Twilio Video</a></nav>
-<nav class="tsd-navigation"><a href="../modules.html">@twilio/video-node-sdk - v1.0.0-beta.2</a>
+<nav class="tsd-navigation"><a href="../modules.html">@twilio/video-node-sdk - v1.0.0</a>
 <ul class="tsd-small-nested-navigation" id="tsd-nav-container">
 <li>Loading...</li></ul></nav></div></div></div><footer>
 <p class="tsd-generator">Generated using <a href="https://typedoc.org/" target="_blank">TypeDoc</a></p></footer>
